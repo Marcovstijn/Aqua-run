@@ -75,6 +75,9 @@ button.sec{background:rgba(255,255,255,.2);color:#fff;box-shadow:none}
 .st.full{animation:pop .5s}
 .coin{display:inline-block;width:1em;height:1em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6c0 0 15%,#ffd23f 40%,#d18a00 100%);box-shadow:0 0 14px #ffd23f88,inset 0 0 0 .08em #a86a00}
 #banPrev{color:var(--gold)}
+#banTip{font-size:clamp(15px,2.6vh,24px);background:rgba(0,30,60,.45);padding:8px 18px;border-radius:16px}
+#banTip:empty{display:none}
+#endPts{font-size:clamp(34px,8vh,72px);font-weight:700;color:var(--gold)}
 body.boss #stars{display:none}
 @media(max-height:500px){#camWrap{width:14vw}.keys{display:none}.overlay{gap:8px;padding:12px}h1{font-size:46px}#start>p:not(#status){font-size:15px}#start .ver{display:none}button{min-height:44px;padding:8px 28px}#livesBtn{font-size:15px}}
 .overlay{overflow-y:auto;justify-content:safe center}
@@ -103,7 +106,7 @@ body.boss #stars{display:none}
   <p id="status" class="txt">3D-wereld laden…</p>
   <div class="modes"><button id="goFar" type="button">Ver weg<small>heel lichaam · 2 à 3 meter</small></button><button id="goNear" type="button">Dichtbij<small>stuur met één hand</small></button></div>
   <button id="livesBtn" type="button" class="sec" style="font-size:18px;padding:8px 22px;min-height:44px"></button>
-  <p class="ver">Versie 11</p>
+  <p class="ver">Versie 12</p>
   <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
 </div>
 <div id="calib" class="overlay" hidden>
@@ -114,10 +117,12 @@ body.boss #stars{display:none}
   <h2 id="banTitle" class="txt">Level 1</h2>
   <p id="banPrev" class="txt"></p>
   <p id="banTheme" class="txt" style="color:var(--aqua)"></p>
+  <p id="banTip" class="txt"></p>
   <div id="banMoves" class="moves"></div>
 </div>
 <div id="end" class="overlay" hidden>
   <h1 id="endTitle" class="txt">Goed gezwommen!</h1>
+  <p id="endPts" class="txt"></p>
   <p id="endScore" class="txt"></p>
   <div class="modes"><button id="again" type="button">Nog een keer</button><button id="menu" type="button" class="sec">Andere stand</button></div>
   <p class="txt" style="font-size:18px">Of steek je hand(en) hoog omhoog om opnieuw te beginnen.</p>
@@ -635,114 +640,252 @@ function spawn(type) {
 
 
 /* ================= boss: Okto the giant octopus ================= */
-const BOSS_N = 10, BOSS_Z = -25, BOSS_Y = 2.6;
+const BOSS_N = 10, BOSS_Z = -25, BOSS_Y = 4.6, BOSS_S = 1.5, TL = 7.6;
+// mottled octopus skin: dark red-violet net over warm coral patches, with pale freckles
+const OKTO_SEEDS = Array.from({ length: 150 }, () => [rnd(-1, 1), rnd(-1, 1)]);
+const [oktoTex, oktoBump] = pixelTex(HI ? 512 : 256, (x, y) => {
+  const [d1, d2] = voronoi(OKTO_SEEDS, x, y), e = THREE.MathUtils.smoothstep(d2 - d1, 0, .06);
+  const top = THREE.MathUtils.clamp((1 - y) / 2, 0, 1);                       // 0 at the crown … 1 at the base
+  let c = mixc([150, 34, 64], [222, 92, 96], e * .45 + .55);
+  c = mixc(c, [120, 24, 58], Math.max(0, Math.sin(x * 9 + Math.sin(y * 7) * 2) * Math.sin(y * 8 - x * 3)) * .45);   // soft blotches
+  c = mixc(c, [245, 150, 120], Math.max(0, top - .55) * .9);                 // lighter towards the face
+  const n = hash3(Math.floor(x * 90), Math.floor(y * 90), 3);
+  if (n > .965) c = mixc(c, [255, 225, 210], .7);                             // freckles
+  return [c[0], c[1], c[2], 150 + e * 50 + (n > .965 ? 50 : 0)];
+}, true);
+oktoTex.wrapS = oktoBump.wrapS = THREE.RepeatWrapping;
+const oktoSkin = M({ map: oktoTex, bumpMap: oktoBump, bumpScale: 1.2, color: 0xffffff, roughness: .3, metalness: .02 }, { key: 'okto', rim: 1.3, caustics: .6 });
+// tentacle: a tapered tube bent along a curling, waving curve in the vertex shader; suckers painted in the fragment shader
+function oktoArmMat(ph, curl) {
+  const m = new THREE.MeshStandardMaterial({ roughness: .36, metalness: .02 }), uu = { uPh: { value: ph }, uCurl: { value: curl }, uWave: { value: .5 } };
+  m.userData.u = uu;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U, uu);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        uniform float uTime, uPh, uCurl, uWave; varying float vS; varying float vAng; varying vec3 vRim;
+        float tAng(float s) { return uCurl * s * s * 2.4 + uWave * sin(uTime * 1.7 + uPh - s * 5.) * s + .15 * sin(uTime * .9 + uPh * 2.) ; }`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        float tS = clamp(-position.y / ${TL.toFixed(2)}, 0., 1.);
+        vec2 tCp = vec2(0.);
+        for (int i = 0; i < 20; i++) { float a = tAng((float(i) + .5) / 20. * tS); tCp += vec2(sin(a), -cos(a)) * (tS * ${TL.toFixed(2)} / 20.); }
+        float tTh = tAng(tS), tc = cos(tTh), ts = sin(tTh);
+        objectNormal = vec3(objectNormal.x, objectNormal.z * ts + objectNormal.y * tc, objectNormal.z * tc - objectNormal.y * ts);
+        vS = tS; vAng = atan(position.x, position.z);`)
+      .replace('#include <begin_vertex>', `vec3 transformed = vec3(position.x, tCp.y + position.z * ts, tCp.x + position.z * tc);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying float vS; varying float vAng;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float side = cos(vAng);
+        vec3 sk = mix(vec3(.38, .06, .16), vec3(.84, .33, .36), smoothstep(-.6, .8, side));
+        sk *= .85 + .15 * sin(vS * 60. + vAng * 7.) * sin(vS * 23. - vAng * 3.);
+        float rows = vS * 26. + (vAng > 0. ? .5 : 0.);
+        float d = length(vec2(fract(rows) - .5, (abs(vAng) - .42) / .3));
+        float su = (1. - smoothstep(.34, .44, d)) * step(.0, side);
+        vec3 col = mix(sk, vec3(1., .8, .76), su);
+        col *= mix(1., .62, su * (1. - smoothstep(.05, .2, d)));
+        diffuseColor.rgb = col;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += uRim * pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.) * .5;`);
+    sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader;
+  };
+  m.customProgramCacheKey = () => 'okto-tent';
+  return m;
+}
 const okto = (() => {
   const g = new THREE.Group();
-  const skin = M({ color: 0xd2477f, roughness: .5, emissive: 0x2a0418 }, { key: 'okto', rim: 1 });
-  const spotM = M({ color: 0x8e2259, roughness: .6 }, { key: 'okto2' });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(3, 44, 30), skin); head.scale.set(1, 1.2, .95); head.position.y = 2.2; g.add(head);
-  for (let i = 0; i < 18; i++) {
-    const a = rnd(-1.5, 1.5), b = rnd(-.1, 1.15), sp = new THREE.Mesh(new THREE.SphereGeometry(rnd(.22, .5), 12, 8), spotM);
-    const n = new THREE.Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b));
-    if (n.z > .7 && n.y < .55) continue;   // keep the face clear
-    sp.position.set(n.x * 2.97, 2.2 + n.y * 3.57, n.z * 2.82); sp.lookAt(sp.position.clone().add(n)); sp.scale.z = .25; g.add(sp);
-  }
-  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .2, emissive: 0x555555 });
+  const prof = [[.01, -1.05], [1.15, -1.0], [1.95, -.7], [2.45, -.1], [2.62, .8], [2.58, 1.8], [2.38, 2.8], [2.0, 3.75], [1.45, 4.5], [.8, 5.0], [.01, 5.2]];
+  const mantle = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 56, Math.PI), oktoSkin);
+  mantle.rotation.x = -.18; g.add(mantle);
+  const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xfff6d8, roughness: .12, emissive: 0x332a10 });
+  const iris = new THREE.MeshStandardMaterial({ color: 0xf2b021, roughness: .2, emissive: 0x5a3800 });
   const pupils = [];
   [-1, 1].forEach(sd => {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(.78, 24, 16), white); e.position.set(sd * 1.15, 2.4, 2.45); g.add(e);
-    const pg = new THREE.Group(); pg.position.copy(e.position); g.add(pg);
-    const pu = new THREE.Mesh(new THREE.SphereGeometry(.4, 16, 12), eyeM); pu.position.z = .52; pu.scale.z = .5; pg.add(pu);
-    const gl = new THREE.Mesh(new THREE.SphereGeometry(.1, 8, 6), glintM); gl.position.set(.14, .14, .7); pg.add(gl); pupils.push(pg);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(1.5, .28, .4), spotM); brow.position.set(sd * 1.15, 3.35, 2.55); brow.rotation.z = sd * -.38; g.add(brow);
+    const bulge = new THREE.Mesh(new THREE.SphereGeometry(.9, 28, 20), oktoSkin); bulge.position.set(sd * 1.22, .95, 1.8); bulge.scale.setScalar(.85); g.add(bulge);
+    const eg = new THREE.Group(); eg.position.set(sd * 1.28, 1.0, 2.55); g.add(eg);
+    eg.add(new THREE.Mesh(new THREE.SphereGeometry(.62, 28, 20), eyeWhite));
+    const look = new THREE.Group(); eg.add(look);
+    const ir = new THREE.Mesh(new THREE.SphereGeometry(.4, 24, 16), iris); ir.position.z = .38; ir.scale.z = .35; look.add(ir);
+    const pu = new THREE.Mesh(new THREE.SphereGeometry(.3, 20, 12), eyeM); pu.position.z = .47; pu.scale.set(1.25, .38, .3); look.add(pu);   // octopus slit pupil
+    const gl = new THREE.Mesh(new THREE.SphereGeometry(.09, 10, 8), glintM); gl.position.set(.2, .22, .58); eg.add(gl);
+    const lid = new THREE.Mesh(new THREE.SphereGeometry(.68, 28, 14, 0, TAU, 0, Math.PI * .5), oktoSkin);   // heavy angry lid
+    lid.rotation.set(-.35, 0, sd * .38); lid.scale.set(1, 1, 1); eg.add(lid); eg.userData.lid = lid;
+    pupils.push(look);
   });
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(.55, .1, 8, 20, Math.PI), spotM); mouth.position.set(0, .95, 2.75); mouth.rotation.z = 0; g.add(mouth);   // grumpy frown
-  const tents = [], NSEG = 12;
-  const segGeo = Array.from({ length: NSEG }, (_, k) => { const r0 = .62 * (1 - k / NSEG) + .06, r1 = .62 * (1 - (k + 1) / NSEG) + .06; const c = new THREE.CylinderGeometry(r1, r0, .62, 12); c.translate(0, -.31, 0); return c; });
-  const sucker = new THREE.SphereGeometry(.12, 8, 6); const suckM = M({ color: 0xffb3c9, roughness: .6 }, { key: 'okto3' });
+  const siphon = new THREE.Mesh(new THREE.CylinderGeometry(.28, .42, .9, 20, 1, true).rotateZ(Math.PI / 2 + .4), oktoSkin); siphon.position.set(2.35, -.2, .9); g.add(siphon);
+  const tents = [];
+  const tg = new THREE.CylinderGeometry(.08, .72, TL, 22, 80, true); tg.translate(0, -TL / 2, 0);
   for (let i = 0; i < 8; i++) {
-    const a = (i + .5) / 8 * TAU, root = new THREE.Group(); root.position.set(Math.sin(a) * 2.1, -.2, Math.cos(a) * 2.0); root.rotation.order = 'YXZ'; root.rotation.y = a; root.rotation.x = -.75; g.add(root);
-    let par = root; const segs = [];
-    for (let k = 0; k < NSEG; k++) {
-      const sg = new THREE.Group(); if (k) sg.position.y = -.62; par.add(sg);
-      sg.add(new THREE.Mesh(segGeo[k], skin));
-      if (k % 2 === 0) { const su = new THREE.Mesh(sucker, suckM); su.position.set(0, -.31, -(.62 * (1 - k / NSEG) + .02)); su.scale.setScalar(1 - k / NSEG * .6); sg.add(su); }
-      segs.push(sg); par = sg;
-    }
-    tents.push({ segs, ph: i * .9 });
+    const a = (i + .5) / 8 * TAU, root = new THREE.Group(); root.position.set(Math.sin(a) * 1.5, -.75, Math.cos(a) * 1.45); root.rotation.y = a; g.add(root);
+    const front = Math.cos(a) > .5, mat = oktoArmMat(i * 1.3, front ? 1.25 : rnd(.75, 1.05));
+    const t = new THREE.Mesh(tg, mat); t.rotation.x = front ? -.55 : -.95; t.frustumCulled = false; root.add(t); tents.push(mat.userData.u);
   }
-  g.userData = { tents, pupils, head };
+  g.userData = { tents, pupils, mantle };
   g.visible = false; scene.add(g); return g;
 })();
 const bs_ = { state: 'off', t: 0, dodged: 0, next: 0, volleys: [] };
-const shotGeo = { bubble: new THREE.SphereGeometry(.85, 24, 16), star: (() => { const g = starGeo(); g.rotateX(Math.PI / 2); g.scale(3.2, 3.2, 3.2); return g; })(), fish: (() => { const g = GEO.fish.clone(); g.rotateY(Math.PI); g.scale(2.6, 2.6, 2.6); return g; })() };
-const shotMat = {
-  bubble: new THREE.MeshStandardMaterial({ color: 0xbff8ff, emissive: 0x3fb8d8, emissiveIntensity: .6, transparent: true, opacity: .5, roughness: .05, depthWrite: false }),
-  star: new THREE.MeshStandardMaterial({ color: 0xff8a3d, emissive: 0xff5a1f, emissiveIntensity: .9, roughness: .5 }),
-  fish: M({ color: 0xffd23f, emissive: 0x7a5200, roughness: .4 }, { wag: .1, key: 'bfish' }),
-};
+
+/* boss ammo */
+const bubbleMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: U.uTime },
+  vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP;
+    void main() { vec4 mv = modelViewMatrix * vec4(position, 1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vP = position; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `uniform float uTime; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+    void main() {
+      float f = 1. - abs(dot(vN, vV)), rim = pow(f, 2.4);
+      vec3 irid = .55 + .45 * cos(6.2831 * (f * 1.2 + vP.y * .5 + uTime * .15 + vec3(0., .33, .67)));
+      vec3 col = mix(vec3(.8, .98, 1.), irid, .5) * (.25 + rim * 1.3);
+      vec3 L = normalize(vec3(-.45, .75, .5));
+      float sp = pow(max(dot(vN, normalize(L + vV)), 0.), 90.), sp2 = pow(max(dot(vN, normalize(vec3(.5, -.6, .3) + vV)), 0.), 30.);
+      col += sp * 1.8 + sp2 * .35;
+      gl_FragColor = vec4(col, clamp(.07 + rim * .9 + sp + sp2 * .3, 0., 1.));
+    }`,
+  transparent: true, depthWrite: false,
+});
+const BUBBLE_GEO = new THREE.SphereGeometry(.5, 28, 18);
+// realistic-ish fish: deep blue-green back, silver belly, mackerel stripes, yellow fins
+function realFishGeo() {
+  const prof = [[0, 0], [.1, .04], [.18, .13], [.24, .3], [.27, .52], [.26, .75], [.21, .98], [.14, 1.18], [.08, 1.32], [.05, 1.4]];
+  const body = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 28); body.rotateX(Math.PI / 2); body.scale(.62, 1.12, 1);
+  const fin = (pts, depth) => { const sh = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))); const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 6 }); g.rotateY(-Math.PI / 2); g.translate(depth / 2, 0, 0); return g.index ? g.toNonIndexed() : g; };
+  const tail = fin([[1.3, 0], [1.6, .3], [1.86, .56], [1.78, .2], [1.64, 0], [1.78, -.2], [1.86, -.56], [1.6, -.3]], .02);
+  const dorsal = fin([[.35, .24], [.5, .52], [.62, .5], [.78, .22]], .02);
+  const dorsal2 = fin([[.9, .18], [1.02, .3], [1.12, .14]], .015);
+  const anal = fin([[.85, -.17], [.98, -.32], [1.1, -.14]], .015);
+  const pecs = [-1, 1].map(sd => { const g = fin([[.42, -.05], [.7, -.22], [.62, -.02]], .012); g.rotateZ(sd * .5); g.translate(sd * .15, 0, 0); return g; });
+  const geo = mergeGeometries([body.toNonIndexed(), tail, dorsal, dorsal2, anal, ...pecs].map(g => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k); return g; }));
+  geo.computeBoundingBox(); const bb = geo.boundingBox, p = geo.attributes.position, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { uv[i * 2] = (p.getZ(i) - bb.min.z) / (bb.max.z - bb.min.z); uv[i * 2 + 1] = (p.getY(i) - bb.min.y) / (bb.max.y - bb.min.y); }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.translate(0, 0, -.75); return geo;
+}
+const [fishTex] = pixelTex(256, (x, y) => {
+  const u = (x + 1) / 2, v = 1 - (y + 1) / 2;                       // u: nose→tail, v: belly→back
+  let c = mixc([236, 242, 246], [150, 190, 200], THREE.MathUtils.smoothstep(v, .3, .5));
+  c = mixc(c, [22, 78, 112], THREE.MathUtils.smoothstep(v, .52, .7));
+  if (v > .55 && Math.sin(u * 55 + Math.sin(v * 30) * 2.2) > .45) c = mixc(c, [8, 30, 48], .7);       // mackerel bars
+  if (Math.abs(v - .52) < .008) c = mixc(c, [40, 60, 70], .6);                                        // lateral line
+  const sc = Math.abs(Math.sin(u * 140 + (Math.floor(v * 45) % 2) * 1.6) * Math.sin(v * 140)); c = mixc(c, [255, 255, 255], sc * .12);
+  if (u > .8 || v > .86 || v < .12) c = mixc(c, [240, 196, 60], .65);                                 // yellow fins
+  return [c[0], c[1], c[2], 0];
+});
+const FISH_GEO = realFishGeo();
+const fishMat2 = M({ map: fishTex, color: 0xffffff, metalness: .55, roughness: .3, side: THREE.DoubleSide }, { wag: .14, key: 'bfish2', rim: 1.2 });
+// starfish: five plump arms with knobbly tops
+function starfishGeo() {
+  const A = 120, R = 14, pos = [], col = [], idx = [];
+  const rad = th => .34 + .66 * Math.pow(Math.abs(Math.cos(th * 2.5)), 1.15);
+  for (const top of [1, 0]) {
+    const base = pos.length / 3;
+    for (let j = 0; j <= R; j++) for (let i = 0; i < A; i++) {
+      const th = i / A * TAU, rho = j / R, r = rho * rad(th), x = Math.sin(th) * r, z = Math.cos(th) * r;
+      const knob = top ? Math.pow(Math.max(0, Math.sin(x * 34) * Math.sin(z * 34)), 6) : 0;
+      const h = top ? .26 * Math.sqrt(Math.max(0, 1 - rho * rho)) * (1 - .3 * r) + .028 * knob * (1 - rho) + .1 * Math.pow(r, 3) : -.07 * Math.sqrt(Math.max(0, 1 - rho * rho)) + .1 * Math.pow(r, 3);
+      pos.push(x, h, z);
+      const c = top ? mixc(mixc([.55, .06, .03], [.92, .25, .05], Math.min(1, r * 1.4)), [1, .66, .3], knob * .8) : [.95, .55, .35];
+      col.push(...c);
+    }
+    for (let j = 0; j < R; j++) for (let i = 0; i < A; i++) {
+      const a = base + j * A + i, b = base + j * A + (i + 1) % A, c = a + A, d = b + A;
+      top ? idx.push(a, c, b, b, c, d) : idx.push(a, b, c, b, d, c);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  g.rotateX(Math.PI / 2); g.scale(1.1, 1.1, 1.1); return g;      // top faces +z (towards the player)
+}
+const STAR_GEO = starfishGeo();
+const starMat = M({ vertexColors: true, roughness: .72, color: 0xffffff }, { key: 'sstar', rim: 1, caustics: .5 });
 const shotPool = [];
 function shot(kind) {
   let s = shotPool.find(q => !q.on && q.kind === kind);
-  if (!s) { s = { m: new THREE.Mesh(shotGeo[kind], shotMat[kind]), kind }; scene.add(s.m); shotPool.push(s); }
-  s.on = true; s.m.visible = true; s.m.scale.setScalar(1); return s;
+  if (!s) {
+    let m;
+    if (kind === 'bubble') m = new THREE.Mesh(BUBBLE_GEO, bubbleMat);
+    else if (kind === 'star') m = new THREE.Mesh(STAR_GEO, starMat);
+    else {
+      m = new THREE.Group(); const body = new THREE.Mesh(FISH_GEO, fishMat2); body.rotation.y = Math.PI; m.add(body);
+      [-1, 1].forEach(sd => { const e = new THREE.Mesh(new THREE.SphereGeometry(.05, 12, 8), eyeWhite2); e.position.set(sd * .115, .06, .56); m.add(e); const pp = new THREE.Mesh(new THREE.SphereGeometry(.032, 10, 8), eyeM); pp.position.set(sd * .14, .06, .565); m.add(pp); });
+      m.scale.setScalar(1.9);
+    }
+    s = { m, kind }; scene.add(m); shotPool.push(s);
+  }
+  s.on = true; s.m.visible = true; return s;
 }
+const eyeWhite2 = new THREE.MeshStandardMaterial({ color: 0xd9a830, roughness: .2, metalness: .4 });
 const ATTACKS = {
-  bubble: { far: ['BEL!', 'Stap opzij of spring!'], near: ['BEL!', 'Ga ergens anders heen!'], col: '#7ff3ff' },
-  star: { far: ['ZEESTERREN!', 'Ontwijk ze!'], near: ['ZEESTERREN!', 'Ontwijk ze!'], col: '#ffb547' },
+  bubble: { far: ['BELLEN!', 'Ga uit de bellenstraal!'], near: ['BELLEN!', 'Ga uit de bellenstraal!'], col: '#7ff3ff' },
+  wall: { far: ['BELLENMUUR!', 'Spring of buk!'], near: ['BELLENMUUR!', 'Hand omhoog of omlaag!'], col: '#7ff3ff' },
+  column: { far: ['BELLENZUIL!', 'Stap opzij!'], near: ['BELLENZUIL!', 'Hand opzij!'], col: '#7ff3ff' },
+  star: { far: ['ZEESTERREN!', 'Ze volgen je, ontwijk ze!'], near: ['ZEESTERREN!', 'Ze volgen je, ontwijk ze!'], col: '#ffb547' },
   fish: { far: ['VISSEN!', 'Spring of buk!'], near: ['VISSEN!', 'Hand omhoog of omlaag!'], col: '#ffd23f' },
 };
 function bossReset() { bs_.state = 'off'; okto.visible = false; bs_.volleys = []; shotPool.forEach(s => { s.on = false; s.m.visible = false; }); }
-function bossStart() { bossReset(); bs_.state = 'enter'; bs_.t = 0; bs_.dodged = 0; bs_.next = 2.2; okto.visible = true; okto.position.set(0, -10, -70); okto.scale.setScalar(1.45); okto.rotation.set(0, 0, 0); updateScore(); }
-function attack() {
-  const kind = pick(['bubble', 'star', 'fish']), near = camMode === 'near';
+function bossStart() { bossReset(); bs_.state = 'enter'; bs_.t = 0; bs_.dodged = 0; bs_.next = 2.2; bs_.last = ''; okto.visible = true; okto.position.set(0, -10, -70); okto.scale.setScalar(BOSS_S); okto.rotation.set(0, 0, 0); updateScore(); }
+function attack(force) {
+  const near = camMode === 'near';
+  let kind = force || pick(['bubble', 'wall', 'column', 'star', 'fish'].filter(k => k !== bs_.last)); bs_.last = kind;
   const tx = THREE.MathUtils.clamp(pl.x, -LX, LX), ty = near ? THREE.MathUtils.clamp(pl.y, .7, 3.5) : 1.6;
-  let aims;
-  if (kind === 'bubble') aims = [[tx, ty]];
-  else if (kind === 'star') { const other = near ? [pick([-2.4, 0, 2.4]), pick(NY)] : [pick([-1, 0, 1].filter(l => Math.abs(l * LX - tx) > 1)) * LX, 1.6]; aims = [[tx, ty], other]; }
-  else aims = [-LX, 0, LX].map(x => [x, ty]);   // a row of fish across the whole width: go up or down
-  const from = new THREE.Vector3(okto.position.x, okto.position.y + 1.2, okto.position.z + 4.5);
-  const v = { kind, T: 2.5, t: 0, parts: aims.map(([x, y], i) => ({ s: shot(kind), x, y, d: i * .12 })), from };
-  bs_.volleys.push(v); sWhoosh(true); noise(.25, { vol: .3, f: 300, f2: 900, q: 2, type: 'bandpass' });
-  const A = ATTACKS[kind], pr = $('prompt'); pr.dataset.k = 'boss' + Math.random(); pr.innerHTML = `${A[camMode][0]}<small>${A[camMode][1]}</small>`; pr.style.color = A.col; sAlert('up');
+  let parts = [], T = 2.1;
+  if (kind === 'bubble') for (let i = 0; i < 16; i++) parts.push({ x: tx + rnd(-.25, .25), y: ty + rnd(-.25, .25), d: i * .075, r: rnd(.5, .95) });      // a stream aimed at you
+  else if (kind === 'wall') for (let i = 0; i < 14; i++) parts.push({ x: -3.4 + i * .52, y: ty + rnd(-.2, .2), d: rnd(0, .15), r: rnd(.6, .95) });   // horizontal band
+  else if (kind === 'column') for (let i = 0; i < 9; i++) parts.push({ x: tx + rnd(-.15, .15), y: .35 + i * .45, d: rnd(0, .15), r: rnd(.6, .95) });   // vertical band
+  else if (kind === 'star') { for (let i = 0; i < 3; i++) parts.push({ x: tx, y: ty, d: i * .45, r: 1, homing: true }); T = 2.6; }
+  else { const rowY = ty; [-3.3, -1.1, 1.1, 3.3].forEach((x, i) => parts.push({ x, y: rowY + rnd(-.12, .12), d: i * .06 + rnd(0, .08), r: 1 })); T = 2.3; }
+  const sk = kind === 'wall' || kind === 'column' || kind === 'bubble' ? 'bubble' : kind;
+  const from = new THREE.Vector3(okto.position.x, okto.position.y - .4 * BOSS_S, okto.position.z + 3.5);
+  parts.forEach(p => { p.s = shot(sk); p.s.m.scale.setScalar(sk === 'bubble' ? p.r * 1.6 : sk === 'star' ? 1 : 1.9); p.from = from.clone().add(new THREE.Vector3(rnd(-.6, .6), rnd(-.4, .4), 0)); });
+  bs_.volleys.push({ kind, sk, T, t: 0, parts });
+  sWhoosh(true); sk === 'bubble' ? sBubbles(10) : noise(.25, { vol: .3, f: 300, f2: 900, q: 2, type: 'bandpass' });
+  const A = ATTACKS[kind], pr = $('prompt'); pr.innerHTML = `${A[camMode][0]}<small>${A[camMode][1]}</small>`; pr.style.color = A.col; sAlert('up');
+  okto.userData.tents.forEach(u => u.uWave.value = 1.1);   // tentacles lash out
 }
 function updateBoss(dt, t, playing) {
   if (bs_.state === 'off') return;
   const u = okto.userData; bs_.t += dt;
-  u.tents.forEach(tn => tn.segs.forEach((sg, k) => { sg.rotation.x = -.13 + Math.sin(t * 2.1 - k * .45 + tn.ph) * .17; sg.rotation.z = Math.sin(t * 1.3 - k * .3 + tn.ph) * .08; }));
-  u.pupils.forEach(pg => pg.lookAt(turtle.position.x, turtle.position.y + 1, 7));
-  const puff = bs_.state === 'fight' && bs_.next < .6 ? (1 - bs_.next / .6) : 0;   // swells up just before it throws
-  u.head.scale.set(1 + puff * .08, 1.2 + puff * .1, .95 + puff * .08);
+  u.tents.forEach(q => { q.uWave.value += (.5 - q.uWave.value) * Math.min(1, dt * 1.5); });
+  u.pupils.forEach(pg => pg.lookAt(turtle.position.x, turtle.position.y, 8));
+  const puff = bs_.state === 'fight' && bs_.next < .5 ? (1 - bs_.next / .5) : 0;   // swells up just before it attacks
+  u.mantle.scale.set(1 + puff * .07, 1 + puff * .09, 1 + puff * .07);
+  okto.rotation.y = Math.sin(t * .5) * .12;
   if (bs_.state === 'enter') {
-    const k = Math.min(1, bs_.t / 3); okto.position.set(0, -10 + (BOSS_Y + 10) * THREE.MathUtils.smootherstep(k, 0, 1), -70 + (BOSS_Z + 70) * THREE.MathUtils.smootherstep(k, 0, 1));
-    if (k >= 1 && bannerT <= 0) { bs_.state = 'fight'; bs_.next = 1.2; }
+    const k = Math.min(1, bs_.t / 3), e = THREE.MathUtils.smootherstep(k, 0, 1); okto.position.set(0, -10 + (BOSS_Y + 10) * e, -70 + (BOSS_Z + 70) * e);
+    if (k >= 1 && bannerT <= 0) { bs_.state = 'fight'; bs_.next = 1; }
   } else if (bs_.state === 'fight') {
-    okto.position.set(Math.sin(t * .6) * 1.5, BOSS_Y + Math.sin(t * 1.1) * .5, BOSS_Z);
-    if (!bs_.volleys.length) { bs_.next -= dt; if (bs_.next <= 0) { attack(); bs_.next = rnd(1.4, 2.1); } }
+    okto.position.set(Math.sin(t * .6) * 1.8, BOSS_Y + Math.sin(t * 1.1) * .5, BOSS_Z);
+    const busy = bs_.volleys.filter(v => !v.done).length;
+    if (busy < 2) { bs_.next -= dt; if (bs_.next <= 0) { attack(); bs_.next = rnd(1.0, 1.5); } }
   } else if (bs_.state === 'beaten') {
     okto.position.y -= dt * 4; okto.position.z -= dt * 10; okto.rotation.z += dt * 1.5; okto.scale.multiplyScalar(1 - dt * .3);
     if (bs_.t > 2.6) { okto.visible = false; bs_.state = 'gone'; }
   }
   for (const v of bs_.volleys) {
-    v.t += dt; const k = v.t / v.T;
+    v.t += dt;
     for (const p of v.parts) {
-      const kk = THREE.MathUtils.clamp((v.t - p.d) / v.T, 0, 2), m = p.s.m;
-      m.position.set(v.from.x + (p.x - v.from.x) * Math.min(kk, 1) + (kk > 1 ? 0 : 0), v.from.y + (p.y - v.from.y) * Math.min(kk, 1) + Math.sin(Math.min(kk, 1) * Math.PI) * 1.4, v.from.z + (0 - v.from.z) * kk);
-      if (v.kind === 'star') m.rotation.z = t * 6; else if (v.kind === 'bubble') m.scale.setScalar(1 + Math.sin(t * 8) * .06); else m.rotation.z = Math.sin(t * 10) * .15;
+      const kk = Math.max(0, (v.t - p.d) / v.T), m = p.s.m, k1 = Math.min(kk, 1);
+      if (p.homing && kk < .88) {   // starfish steer after you, but slower than you can swim
+        const sp = 1.7 * dt; p.x += THREE.MathUtils.clamp(pl.x - p.x, -sp, sp); p.y += THREE.MathUtils.clamp(pl.y - p.y, -sp, sp);
+      }
+      m.visible = v.t >= p.d;
+      m.position.set(p.from.x + (p.x - p.from.x) * k1, p.from.y + (p.y - p.from.y) * k1 + Math.sin(k1 * Math.PI) * (v.sk === 'bubble' ? .5 : 1.2), p.from.z * (1 - kk));
+      if (v.sk === 'star') { m.rotation.z = t * 5 + p.d; m.rotation.x = Math.sin(t * 3 + p.d) * .3; }
+      else if (v.sk === 'bubble') { const w = Math.sin(t * 9 + p.d * 20) * .06; m.scale.set(p.r * 1.6 * (1 + w), p.r * 1.6 * (1 - w), p.r * 1.6); m.position.x += Math.sin(t * 4 + p.d * 30) * .08; }
+      else { m.rotation.y = Math.sin(t * 6 + p.d * 9) * .12; }
+      if (!p.done && kk >= 1) {
+        p.done = true;
+        const rad = v.sk === 'bubble' ? p.r * .8 + .45 : v.sk === 'star' ? 1.15 : 1.0;
+        if (Math.hypot(pl.x - p.x, pl.y - p.y) < rad && playing && !v.hit) { v.hit = true; (v.sk === 'star' ? sZap : sBump)(); stumble = .7; fxText('Au!', '#ff6b7a'); flash('rgba(255,80,110,.45)'); loseLife(); }
+      }
     }
-    if (!v.done && k >= 1.05) {
+    if (!v.done && v.parts.every(p => p.done)) {
       v.done = true;
-      const hit = v.parts.some(p => Math.hypot(pl.x - p.x, pl.y - p.y) < (v.kind === 'fish' ? 1.05 : 1.2));
-      if (!playing) continue;
-      if (hit) { (v.kind === 'bubble' ? sBump : v.kind === 'fish' ? sBump : sZap)(); stumble = .7; fxText('Au!', '#ff6b7a'); flash('rgba(255,80,110,.45)'); loseLife(); }
-      else {
+      if (!v.hit && playing && bs_.state === 'fight') {
         bs_.dodged++; sOk(); burst(turtle.position); fxText(bs_.dodged >= BOSS_N ? 'Okto verslagen!' : `Ontweken! ${bs_.dodged}/${BOSS_N}`, '#5cf2a0'); updateScore();
         if (bs_.dodged === 5 && livesOn && lives < 3) put('heart', pick([-1, 1]) * LX, camMode === 'near' ? pick([.75, 3.5]) : 1.6, -40);
         if (bs_.dodged >= BOSS_N) { bs_.state = 'beaten'; bs_.t = 0; coins += 10; [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => setTimeout(() => beep([f], .15, 'triangle', .2), i * 120)); }
       }
     }
   }
-  bs_.volleys = bs_.volleys.filter(v => { if (v.t > v.T * 1.6) { v.parts.forEach(p => { p.s.on = false; p.s.m.visible = false; }); return false; } return true; });
+  bs_.volleys = bs_.volleys.filter(v => { if (v.done && v.parts.every(p => v.t - p.d > v.T * 1.5)) { v.parts.forEach(p => { p.s.on = false; p.s.m.visible = false; }); return false; } return true; });
   const pr = $('prompt');
   if (playing && bs_.state === 'fight' && bs_.volleys.some(v => !v.done)) pr.classList.add('on'); else pr.classList.remove('on');
 }
@@ -1087,6 +1230,7 @@ function showBanner() {
     return `<div class="move">${isNew ? '<em class="new">NIEUW</em>' : ''}${camMode === 'near' ? handSvg(m) : stickSvg(MOVES[camMode][m].pose)}<b class="txt">${MOVES[camMode][m].b}</b><span class="txt">${MOVES[camMode][m].s}</span></div>`;
   }).join('');
   $('banPrev').textContent = lvl > 0 ? prevMsg : '';
+  $('banTip').innerHTML = lvl === 0 ? '<i class="coin"></i> munt = 1 punt &nbsp;·&nbsp; 💎 paarse diamant = 5 punten &nbsp;·&nbsp; ❤ hartje = extra leven &nbsp;·&nbsp; 10 punten = ⭐ zeester' : '';
   $('banner').hidden = false; bannerT = 3.6; setTheme(L0.th ?? (lvl > 3 ? lvl - 1 : lvl)); sLevel(); if (L0.boss) bossStart();
   document.body.classList.toggle('boss', !!L0.boss); updateScore();
   $('lvlName').textContent = L0.name; $('lvlTheme').textContent = L0.theme;
@@ -1113,7 +1257,8 @@ function finish(over) {
   bossReset(); document.body.classList.remove('boss');
   const st = lvlStars.reduce((a, b) => a + b.n, 0);
   $('endTitle').textContent = over ? 'Game over!' : 'Goed gezwommen!';
-  $('endScore').innerHTML = `${coins} munten · ${st} van de ${LEVELS.filter(l => !l.boss).length * 5} zeesterren${bossBeaten ? ' · Okto verslagen! 🐙' : ''}<br>` +
+  $('endPts').innerHTML = `<i class="coin"></i> ${coins} ${coins === 1 ? 'punt' : 'punten'}`;
+  $('endScore').innerHTML = `${st} van de ${LEVELS.filter(l => !l.boss).length * 5} zeesterren${bossBeaten ? ' · Okto verslagen! 🐙' : ''}<br>` +
     lvlStars.map(o => `${o.l}: ${'★'.repeat(o.n)}${'☆'.repeat(5 - o.n)}`).join(' &nbsp; ');
   $('end').hidden = false;
   over ? [392, 330, 262, 196].forEach((f, i) => setTimeout(() => beep([f], .22, 'triangle', .18), i * 220)) : beep([523, 659, 784, 1046, 1318], .12, 'triangle', .2);
@@ -1349,7 +1494,7 @@ setMute(muted);
 $('again').onclick = restart;
 
 $('status').textContent = 'Camera en bewegingsherkenning laden…';
-window.duik = { spawn, inp, setCamMode, setHandLm: v => { handLm = v; }, items: () => items.filter(i => i.on && !i.got).map(i => [i.kind, i.m.position.x, i.y, i.m.position.z]), goLevel: n => { lvl = n; lvlT = 0; obs.forEach(o => o.g.visible = false); obs = []; showBanner(); }, boss: () => ({ state: bs_.state, dodged: bs_.dodged, aims: bs_.volleys.filter(v => !v.done).flatMap(v => v.parts.map(p => [p.x, p.y])) }), state: () => ({ mode, lvl, coins, lvlCoins, lives, livesOn, items: items.filter(i => i.on).length, pl: [pl.x, pl.y] }), obsInfo: () => obs.map(o => [o.type, o.g.visible, o.g.position.toArray().map(v => +v.toFixed(1)), o.g.children.length]) };
+window.duik = { spawn, inp, setCamMode, setHandLm: v => { handLm = v; }, items: () => items.filter(i => i.on && !i.got).map(i => [i.kind, i.m.position.x, i.y, i.m.position.z]), attack: k => attack(k), bossHold: () => { bs_.next = 1e9; }, goLevel: n => { lvl = n; lvlT = 0; obs.forEach(o => o.g.visible = false); obs = []; showBanner(); }, boss: () => ({ state: bs_.state, dodged: bs_.dodged, aims: bs_.volleys.filter(v => !v.done).flatMap(v => v.parts.map(p => [p.x, p.y])) }), state: () => ({ mode, lvl, coins, lvlCoins, lives, livesOn, items: items.filter(i => i.on).length, pl: [pl.x, pl.y] }), obsInfo: () => obs.map(o => [o.type, o.g.visible, o.g.position.toArray().map(v => +v.toFixed(1)), o.g.children.length]) };
 initPose();
 requestAnimationFrame(loop);
 </script>
