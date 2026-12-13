@@ -34,6 +34,7 @@ canvas.gl{position:fixed;inset:0;width:100vw!important;height:100vh!important;di
 #cam{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.8}
 #skel{position:absolute;inset:0;width:100%;height:100%}
 #tools{position:fixed;left:16px;bottom:16px;display:flex;gap:8px}
+body.playing #fs,body.playing #qual{display:none}
 button{font:700 clamp(20px,2.4vw,30px) Fredoka,sans-serif;padding:14px 40px;border-radius:999px;border:0;background:var(--gold);color:#063a55;cursor:pointer;min-height:56px;box-shadow:0 6px 0 #c9962b}
 button:active{transform:translateY(3px);box-shadow:0 3px 0 #c9962b}
 button:focus-visible{outline:4px solid #fff;outline-offset:3px}
@@ -77,7 +78,7 @@ button.sec{background:rgba(255,255,255,.2);color:#fff;box-shadow:none}
   <h1 class="txt">Aqua-run</h1>
   <p class="txt">Zwem als schildpad door de oceaan. Zwem omhoog, duik onder kwallen door en zwem om rotsen heen! Kies hoe je speelt:</p>
   <p id="status" class="txt">3D-wereld laden…</p>
-  <div class="modes"><button id="goFar" type="button">Ver weg<small>heel lichaam · 2 à 3 meter</small></button><button id="goNear" type="button">Dichtbij<small>stuur met je hand · zittend</small></button></div>
+  <div class="modes"><button id="goFar" type="button">Ver weg<small>heel lichaam · 2 à 3 meter</small></button><button id="goNear" type="button">Dichtbij<small>stuur met één hand</small></button></div>
   <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
 </div>
 <div id="calib" class="overlay" hidden>
@@ -93,7 +94,7 @@ button.sec{background:rgba(255,255,255,.2);color:#fff;box-shadow:none}
   <h1 class="txt">Goed gezwommen!</h1>
   <p id="endScore" class="txt"></p>
   <div class="modes"><button id="again" type="button">Nog een keer</button><button id="menu" type="button" class="sec">Andere stand</button></div>
-  <p class="txt" style="font-size:18px">Of steek allebei je handen omhoog om opnieuw te beginnen.</p>
+  <p class="txt" style="font-size:18px">Of steek je hand(en) hoog omhoog om opnieuw te beginnen.</p>
 </div>
 
 <script type="module">
@@ -498,7 +499,7 @@ const MOVES = {
     side: { b: 'Opzij', s: 'stap opzij!', pose: 'dodge' },
   },
   near: {
-    swim: { b: 'Zwemmen', s: 'beweeg je hand', pose: 'wave' },
+    swim: { b: 'Sturen', s: 'hou je hand in beeld', pose: 'wave' },
     up: { b: 'Omhoog', s: 'hand omhoog!', pose: 'handsup' },
     down: { b: 'Duiken', s: 'hand omlaag!', pose: 'nod' },
     side: { b: 'Opzij', s: 'hand opzij!', pose: 'lean' },
@@ -631,10 +632,12 @@ async function initPose() {
   } catch (e) { $('status').textContent = 'Geen camera of geen toestemming. Testen met het toetsenbord kan wel.'; return; }
   try {
     const V = '0.10.14';
-    const { PoseLandmarker, FilesetResolver } = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${V}/vision_bundle.mjs`);
+    const { PoseLandmarker, HandLandmarker, FilesetResolver } = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${V}/vision_bundle.mjs`);
     const fs = await FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${V}/wasm`);
     const opts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
     try { landmarker = await PoseLandmarker.createFromOptions(fs, opts('GPU')); } catch (e) { landmarker = await PoseLandmarker.createFromOptions(fs, opts('CPU')); }
+    const hopts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: d }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .5, minTrackingConfidence: .5 });
+    try { handLm = await HandLandmarker.createFromOptions(fs, hopts('GPU')); } catch (e) { try { handLm = await HandLandmarker.createFromOptions(fs, hopts('CPU')); } catch (e2) { console.error(e2); } }
     $('status').textContent = 'Klaar! Kies hoe je speelt.';
   } catch (e) { console.error(e); $('status').textContent = 'Bewegingsherkenning kon niet laden. Testen met het toetsenbord kan wel.'; }
 }
@@ -652,7 +655,6 @@ function readPose() {
   const ankY = Math.max(lm[L.lAn].y, lm[L.rAn].y), sw = Math.abs(lm[L.lSh].x - lm[L.rSh].x);
   const feet = lm[L.lAn].visibility > .5 && lm[L.rAn].visibility > .5;
   if (lm[L.lWr].y < lm[L.nose].y && lm[L.rWr].y < lm[L.nose].y) inp.handsUpT += 1 / 30; else inp.handsUpT = 0;
-  if (camMode === 'near') { nearPose(lm, t); return; }
   if (!base.ok) {
     if (feet && mode === 'calib') {
       calibBuf.push({ hipY, shY, ankY, hipX, sw });
@@ -678,43 +680,44 @@ function readPose() {
     base.hipX += (hipX - base.hipX) * .004; base.shY += (shY - base.shY) * .004; base.hipY += (hipY - base.hipY) * .004; base.ankY += (ankY - base.ankY) * .004;
   }
 }
-// close-by mode: only head, shoulders and hands need to be visible
-function nearPose(lm, t) {
-  const nose = lm[L.nose], lS = lm[L.lSh], rS = lm[L.rSh], lW = lm[L.lWr], rW = lm[L.rWr];
-  const nx = 1 - nose.x, ny = nose.y, sw = Math.max(.05, Math.abs(lS.x - rS.x));
-  const seen = nose.visibility > .5 && lS.visibility > .4 && rS.visibility > .4;
-  if (!base.ok) {
-    if (seen && mode === 'calib') {
-      calibBuf.push({ nx, ny, sw });
-      if (calibBuf.length > 30) { const avg = k => calibBuf.reduce((s, o) => s + o[k], 0) / calibBuf.length; Object.assign(base, { nx: avg('nx'), ny: avg('ny'), sw: avg('sw') }); base.ok = true; }
-    } else calibBuf = [];
-    return;
-  }
-  const s = base.sw;
-  // steer with one hand: the turtle follows the most visible / highest hand
-  const hands = [lW, rW].filter(w => w.visibility > .45);
-  const hand = hands.sort((p, q) => p.y - q.y)[0];
-  if (hand) {
-    inp.steer = {
-      x: THREE.MathUtils.clamp(((1 - hand.x) - base.nx) / (1.7 * s), -1, 1),
-      y: THREE.MathUtils.clamp(-(hand.y - (base.ny + .9 * s)) / (1.3 * s), -1, 1),
-    };
-  } else inp.steer = { x: 0, y: 0 };
+// close-by mode: track ONE hand only; its place in the camera picture steers the turtle
+const HAND_BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
+let handLm = null, handHist = [];
+function readHand() {
+  if (!handLm || video.readyState < 2 || video.currentTime === lastVT) return;
+  lastVT = video.currentTime;
+  const res = handLm.detectForVideo(video, performance.now()), t = now();
+  sk.width = sk.clientWidth; sk.height = sk.clientHeight; sx.clearRect(0, 0, sk.width, sk.height);
+  const hs = res.landmarks || [];
+  inp.present = hs.length > 0;
+  if (!hs.length) { if (inp.steer) { inp.steer.x *= .95; inp.steer.y *= .95; } inp.handsUpT = 0; return; }
+  // prefer the right hand (the camera picture is not mirrored, so MediaPipe labels it "Left"); with one hand in view, use that one
+  let idx = 0;
+  const lab = res.handedness || res.handednesses;
+  if (hs.length > 1 && lab) { const r = lab.findIndex(h => h[0] && h[0].categoryName === 'Left'); if (r >= 0) idx = r; }
+  const h = hs[idx], palm = [0, 5, 9, 13, 17];
+  const cxh = palm.reduce((a, i) => a + h[i].x, 0) / 5, cyh = palm.reduce((a, i) => a + h[i].y, 0) / 5;
+  // draw the tracked hand in the preview
+  sx.strokeStyle = '#ffd45c'; sx.lineWidth = 3; sx.lineCap = 'round';
+  for (const [a, b] of HAND_BONES) { sx.beginPath(); sx.moveTo((1 - h[a].x) * sk.width, h[a].y * sk.height); sx.lineTo((1 - h[b].x) * sk.width, h[b].y * sk.height); sx.stroke(); }
+  sx.fillStyle = '#7ff3ff'; sx.beginPath(); sx.arc((1 - cxh) * sk.width, cyh * sk.height, 9, 0, TAU); sx.fill();
+  // hand in the middle of the picture = turtle in the middle; edges of the picture = far left/right/up/down
+  const tx = THREE.MathUtils.clamp(((1 - cxh) - .5) / .28, -1, 1), ty = THREE.MathUtils.clamp(-(cyh - .5) / .26, -1, 1);
+  if (!inp.steer) inp.steer = { x: tx, y: ty };
+  inp.steer.x += (tx - inp.steer.x) * .5; inp.steer.y += (ty - inp.steer.y) * .5;
   inp.jumping = inp.steer.y > .55; inp.ducking = inp.steer.y < -.55; inp.lane = Math.abs(inp.steer.x) > .45 ? Math.sign(inp.steer.x) : 0;
   if (inp.jumping) inp.jumpT = t; if (inp.ducking) inp.duckT = t; if (inp.lane) inp.dodgeT = t;
-  hist.push({ t, lx: lW.x, ly: lW.y, rx: rW.x, ry: rW.y, lv: lW.visibility, rv: rW.visibility });   // swimming: moving hands
-  while (hist.length && t - hist[0].t > 1) hist.shift();
-  let v = 0;
-  for (let i = 1; i < hist.length; i++) { const a = hist[i - 1], b = hist[i];
-    if (a.lv > .3 && b.lv > .3) v += Math.hypot(b.lx - a.lx, b.ly - a.ly);
-    if (a.rv > .3 && b.rv > .3) v += Math.hypot(b.rx - a.rx, b.ry - a.ry); }
-  const span = hist.length > 1 ? hist.at(-1).t - hist[0].t : 1;
-  eW += (v / span / s / 5 - eW) * .15; inp.energy = Math.min(1, .4 + eW);   // steering alone keeps you moving, moving the hand makes you faster
-  if (seen) { base.nx += (nx - base.nx) * .003; base.ny += (ny - base.ny) * .003; }
+  // moving the hand a lot makes the turtle swim faster
+  handHist.push({ t, x: cxh, y: cyh }); while (handHist.length && t - handHist[0].t > 1) handHist.shift();
+  let v = 0; for (let i = 1; i < handHist.length; i++) v += Math.hypot(handHist[i].x - handHist[i - 1].x, handHist[i].y - handHist[i - 1].y);
+  const span = handHist.length > 1 ? handHist.at(-1).t - handHist[0].t : 1;
+  eW += (v / span / 1.2 - eW) * .15; inp.energy = Math.min(1, .55 + eW);
+  // hand held high at the top of the picture on the end screen = play again
+  if (cyh < .2) inp.handsUpT += 1 / 30; else inp.handsUpT = 0;
 }
 function setCamMode(m) {
   camMode = m; try { localStorage.setItem('aqua-mode', m); } catch (e) {}
-  base.ok = false; calibBuf = []; hist = []; eK = 0; eW = 0; inp.energy = 0; inp.steer = null;
+  base.ok = false; calibBuf = []; hist = []; handHist = []; eK = 0; eW = 0; inp.energy = 0; inp.steer = null;
 }
 function readKeys() {
   const camOn = landmarker && base.ok;
@@ -743,16 +746,18 @@ function showBanner() {
 }
 function startGame() {
   ['start', 'calib', 'end'].forEach(id => $(id).hidden = true); $('hud').hidden = false;
+  document.body.classList.add('playing');
   mode = 'play'; lvl = 0; lvlT = 0; ok = 0; total = 0; nextGap = 26;
   obs.forEach(o => o.g.visible = false); obs = []; updateScore(); showBanner();
 }
 function beginCalib() {
-  if (!landmarker) { startGame(); return; }
+  if (!landmarker || camMode === 'near') { startGame(); return; }
   base.ok = false; calibBuf = []; mode = 'calib';
   ['start', 'end'].forEach(id => $(id).hidden = true); $('calib').hidden = false; $('calTitle').textContent = 'Ga klaarstaan';
 }
-function restart() { base.ok ? startGame() : beginCalib(); }
+function restart() { base.ok || camMode === 'near' ? startGame() : beginCalib(); }
 function finish() {
+  document.body.classList.remove('playing');
   mode = 'end'; $('hud').hidden = true; $('prompt').classList.remove('on');
   const pct = total ? ok / total : 0, stars = pct >= .85 ? 3 : pct >= .6 ? 2 : 1;
   $('endScore').textContent = `${ok} van de ${total} parels verzameld · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
@@ -795,7 +800,7 @@ function update(dt, t) {
     if (!o.done && o.g.position.z > -46 && !next) next = o;
     if (!o.done && o.g.position.z >= 0) {
       o.done = true; total++;
-      const pass = camMode === 'near' && inp.steer && base.ok
+      const pass = camMode === 'near' && inp.steer
         ? (o.type === 'up' ? pl.y > 2.9 : o.type === 'down' ? pl.y < 1.05 : Math.abs(pl.x) > 1.5)
         : o.type === 'up' ? t - inp.jumpT < .9 : o.type === 'down' ? (inp.ducking || t - inp.duckT < .6) : (inp.lane !== 0 || t - inp.dodgeT < .35);
       o.res = pass;
@@ -813,7 +818,7 @@ function update(dt, t) {
 
   // player motion
   let ty = 1.6, tx = playing ? inp.lane * LX : 0;
-  const steering = playing && camMode === 'near' && inp.steer && base.ok;
+  const steering = playing && camMode === 'near' && inp.steer;
   if (steering) { tx = inp.steer.x * LX * 1.1; ty = 1.6 + inp.steer.y * (inp.steer.y > 0 ? 2.3 : 1.15); }
   else if (playing && t - inp.jumpT < .9) ty = 3.8; else if (playing && (inp.ducking || t - inp.duckT < .6)) ty = .55;
   const ny = pl.y + (ty - pl.y) * Math.min(1, dt * 6), nx = pl.x + (tx - pl.x) * Math.min(1, dt * 6);
@@ -847,7 +852,7 @@ function update(dt, t) {
 
 function loop() {
   const t = now(), dt = Math.min(.05, t - lastT); lastT = t; U.uTime.value = t % 1000;
-  try { readPose(); } catch (e) { console.error(e); }
+  try { camMode === 'near' ? readHand() : readPose(); } catch (e) { console.error(e); }
   update(dt, t);
   composer ? composer.render() : renderer.render(scene, camera);
   requestAnimationFrame(loop);
@@ -872,7 +877,7 @@ setMute(muted);
 $('again').onclick = restart;
 
 $('status').textContent = 'Camera en bewegingsherkenning laden…';
-window.duik = { spawn, inp, base, nearPose, setCamMode };
+window.duik = { spawn, inp, setCamMode, setHandLm: v => { handLm = v; } };
 initPose();
 requestAnimationFrame(loop);
 </script>
