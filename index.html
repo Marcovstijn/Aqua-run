@@ -34,8 +34,12 @@ canvas.gl{position:fixed;inset:0;width:100vw!important;height:100vh!important;di
 #camWrap{position:fixed;right:16px;bottom:16px;width:18vw;max-width:260px;aspect-ratio:4/3;border-radius:14px;overflow:hidden;border:2px solid rgba(255,255,255,.5);background:#000a}
 #cam{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.8}
 #skel{position:absolute;inset:0;width:100%;height:100%}
-#tools{position:fixed;left:16px;bottom:16px;display:flex;gap:8px}
-body.playing #fs,body.playing #qual{display:none}
+#tools{position:fixed;left:16px;bottom:16px;display:flex;gap:8px;flex-wrap:wrap;max-width:46vw}
+body.playing #tools{bottom:auto;top:clamp(64px,10vh,96px);flex-direction:column;align-items:flex-start}
+body.playing #tools button{font-size:13px;padding:6px 12px;min-height:36px}
+.ver{font-size:14px;opacity:.6}
+#camMsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;font-size:13px;line-height:1.25;background:rgba(0,0,0,.6)}
+#camMsg[hidden]{display:none}
 button{font:700 clamp(20px,2.4vw,30px) Fredoka,sans-serif;padding:14px 40px;border-radius:999px;border:0;background:var(--gold);color:#063a55;cursor:pointer;min-height:56px;box-shadow:0 6px 0 #c9962b}
 button:active{transform:translateY(3px);box-shadow:0 3px 0 #c9962b}
 button:focus-visible{outline:4px solid #fff;outline-offset:3px}
@@ -72,7 +76,7 @@ button.sec{background:rgba(255,255,255,.2);color:#fff;box-shadow:none}
   <div id="energy" class="txt"><span id="energyLbl">Zwemkracht</span><div class="bar"><div id="energyFill"></div></div></div>
 </div>
 <div id="vig"></div><div id="flash"></div>
-<div id="camWrap"><video id="cam" playsinline muted></video><canvas id="skel"></canvas></div>
+<div id="camWrap"><video id="cam" playsinline muted></video><canvas id="skel"></canvas><div id="camMsg" hidden></div></div>
 <div id="tools"><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button></div>
 
 <div id="start" class="overlay">
@@ -80,6 +84,7 @@ button.sec{background:rgba(255,255,255,.2);color:#fff;box-shadow:none}
   <p class="txt">Zwem als schildpad door de oceaan. Zwem omhoog, duik onder kwallen door en zwem om rotsen heen! Kies hoe je speelt:</p>
   <p id="status" class="txt">3D-wereld laden…</p>
   <div class="modes"><button id="goFar" type="button">Ver weg<small>heel lichaam · 2 à 3 meter</small></button><button id="goNear" type="button">Dichtbij<small>stuur met één hand</small></button></div>
+  <p class="ver">Versie 8</p>
   <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
 </div>
 <div id="calib" class="overlay" hidden>
@@ -634,6 +639,15 @@ const POSES = {
   nod: { nl: 1, head: [0, -.95], sh: [0, -.72], hip: [0, -.2], lh: [-.3, -.3], rh: [.4, -.05] },
   lean: { nl: 1, head: [0, -.95], sh: [0, -.72], hip: [0, -.2], lh: [-.3, -.3], rh: [.75, -.75] },
 };
+function handSvg(move) {
+  const fingers = [-.22, -.075, .075, .22].map((x, i) => `<rect x="${(x - .055).toFixed(3)}" y="${(i === 0 || i === 3 ? -.92 : -1.0)}" width=".11" height=".5" rx=".055"/>`).join('');
+  const hand = `<g fill="#fff"><rect x="-.3" y="-.62" width=".6" height=".62" rx=".17"/>${fingers}<rect x=".25" y="-.5" width=".11" height=".36" rx=".055" transform="rotate(40 .3 -.32)"/></g>`;
+  const arrow = (x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1), h = .16;
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><polyline fill="none" points="${(x2 - h * Math.cos(a - .6)).toFixed(2)},${(y2 - h * Math.sin(a - .6)).toFixed(2)} ${x2},${y2} ${(x2 - h * Math.cos(a + .6)).toFixed(2)},${(y2 - h * Math.sin(a + .6)).toFixed(2)}"/>`; };
+  const arrows = { up: arrow(0, -1.12, 0, -1.5), down: arrow(0, .12, 0, .5), side: arrow(-.45, -.35, -.95, -.35) + arrow(.45, -.35, .95, -.35),
+    swim: arrow(-.5, -.2, -.95, -.55) + arrow(.5, -.2, .95, -.55) + arrow(-.5, -.05, -.95, .3) + arrow(.5, -.05, .95, .3) }[move] || '';
+  return `<svg viewBox="-1.1 -1.6 2.2 2.2">${hand}<g stroke="#7ff3ff" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round">${arrows}</g></svg>`;
+}
 function stickSvg(pose) {
   const P = POSES[pose], l = (a, b) => `<line x1="${P[a][0]}" y1="${P[a][1]}" x2="${P[b][0]}" y2="${P[b][1]}"/>`;
   return `<svg viewBox="-.8 -1.45 1.6 1.55"><g stroke="#fff" stroke-width=".08" stroke-linecap="round">${l('sh', 'hip') + l('sh', 'lh') + l('sh', 'rh') + (P.nl ? '' : l('hip', 'lf') + l('hip', 'rf'))}</g><circle cx="${P.head[0]}" cy="${P.head[1]}" r=".13" fill="#fff"/></svg>`;
@@ -756,18 +770,29 @@ const base = { ok: false, hipY: 0, shY: 0, ankY: 0, hipX: 0, h: .5, sw: .15 };
 const L = { nose: 0, lSh: 11, rSh: 12, lWr: 15, rWr: 16, lHip: 23, rHip: 24, lKn: 25, rKn: 26, lAn: 27, rAn: 28 };
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 
+function camMsg(txt) { const m = $('camMsg'); m.textContent = txt || ''; m.hidden = !txt; }
+async function startCamera() {
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 720 } }, audio: false });
+  video.srcObject = stream; await video.play(); camMsg('');
+  stream.getVideoTracks()[0].addEventListener('ended', () => camMsg('Camera gestopt. Tik hier om opnieuw te starten.'));
+}
+// no picture after a few seconds: probably another tab or app is using the camera
+setInterval(() => {
+  if (!video.srcObject) return;
+  const tr = video.srcObject.getVideoTracks()[0];
+  if (tr && tr.readyState === 'ended') camMsg('Camera gestopt. Tik hier om opnieuw te starten.');
+  else if (!video.videoWidth) camMsg('Camera geeft geen beeld. Sluit andere tabbladen of apps die de camera gebruiken.');
+  else if (!$('camMsg').hidden && /geen beeld/.test($('camMsg').textContent)) camMsg('');
+}, 3000);
+$('camWrap').addEventListener('click', () => { if (!$('camMsg').hidden) startCamera().catch(() => camMsg('Camera starten lukt niet. Herlaad de pagina.')); });
+document.addEventListener('visibilitychange', () => {
+  const tr = video.srcObject && video.srcObject.getVideoTracks()[0];
+  if (document.visibilityState === 'visible' && tr && tr.readyState === 'ended') startCamera().catch(() => {});
+});
 async function initPose() {
   try {
-    const want = { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } };
-    let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ video: { ...want, zoom: true }, audio: false }); }
-    catch (e) { stream = await navigator.mediaDevices.getUserMedia({ video: want, audio: false }); }
-    video.srcObject = stream; await video.play();
-    try { // widest view the camera offers
-      const tr = stream.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {};
-      if (caps.zoom) await tr.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
-    } catch (e) {}
-  } catch (e) { $('status').textContent = 'Geen camera of geen toestemming. Testen met het toetsenbord kan wel.'; return; }
+    await startCamera();
+  } catch (e) { $('status').textContent = 'Geen camera of geen toestemming. Testen met het toetsenbord kan wel.'; camMsg('Geen camera. Geef Chrome toestemming voor de camera en herlaad de pagina.'); return; }
   try {
     const V = '0.10.14';
     const { PoseLandmarker, HandLandmarker, FilesetResolver } = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${V}/vision_bundle.mjs`);
@@ -877,7 +902,7 @@ function showBanner() {
   $('banTitle').textContent = L0.name; $('banTheme').textContent = L0.theme;
   $('banMoves').innerHTML = L0.moves.map(m => {
     const isNew = lvl > 0 && !LEVELS[lvl - 1].moves.includes(m);
-    return `<div class="move">${isNew ? '<em class="new">NIEUW</em>' : ''}${stickSvg(MOVES[camMode][m].pose)}<b class="txt">${MOVES[camMode][m].b}</b><span class="txt">${MOVES[camMode][m].s}</span></div>`;
+    return `<div class="move">${isNew ? '<em class="new">NIEUW</em>' : ''}${camMode === 'near' ? handSvg(m) : stickSvg(MOVES[camMode][m].pose)}<b class="txt">${MOVES[camMode][m].b}</b><span class="txt">${MOVES[camMode][m].s}</span></div>`;
   }).join('');
   $('banner').hidden = false; bannerT = 3.6; setTheme(lvl); sLevel();
   $('lvlName').textContent = L0.name; $('lvlTheme').textContent = L0.theme;
