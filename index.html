@@ -75,11 +75,12 @@ button.sec{background:rgba(255,255,255,.2);color:#fff;box-shadow:none}
 .st.full{animation:pop .5s}
 .coin{display:inline-block;width:1em;height:1em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6c0 0 15%,#ffd23f 40%,#d18a00 100%);box-shadow:0 0 14px #ffd23f88,inset 0 0 0 .08em #a86a00}
 #banPrev{color:var(--gold)}
+button.opt{font-size:18px;padding:8px 22px;min-height:44px}
 #banTip{font-size:clamp(15px,2.6vh,24px);background:rgba(0,30,60,.45);padding:8px 18px;border-radius:16px}
 #banTip:empty{display:none}
 #endPts{font-size:clamp(34px,8vh,72px);font-weight:700;color:var(--gold)}
 body.boss #stars{display:none}
-@media(max-height:500px){#camWrap{width:14vw}.keys{display:none}.overlay{gap:8px;padding:12px}h1{font-size:46px}#start>p:not(#status){font-size:15px}#start .ver{display:none}button{min-height:44px;padding:8px 28px}#livesBtn{font-size:15px}}
+@media(max-height:500px){#camWrap{width:14vw}.keys{display:none}.overlay{gap:8px;padding:12px}h1{font-size:46px}#start>p:not(#status){font-size:15px}#start .ver{display:none}button{min-height:44px;padding:8px 28px}#livesBtn,#bossBtn{font-size:15px}}
 .overlay{overflow-y:auto;justify-content:safe center}
 @media(prefers-reduced-motion:reduce){#prompt,#fx div,#score.pop{animation:none;transition:none}}
 </style>
@@ -105,8 +106,8 @@ body.boss #stars{display:none}
   <p class="txt">Zwem als schildpad door de oceaan, ontwijk rotsen, kwallen en haaien en pak gouden munten: elke 10 munten = een zeester! Kies hoe je speelt:</p>
   <p id="status" class="txt">3D-wereld laden…</p>
   <div class="modes"><button id="goFar" type="button">Ver weg<small>heel lichaam · 2 à 3 meter</small></button><button id="goNear" type="button">Dichtbij<small>stuur met één hand</small></button></div>
-  <button id="livesBtn" type="button" class="sec" style="font-size:18px;padding:8px 22px;min-height:44px"></button>
-  <p class="ver">Versie 12</p>
+  <div class="modes"><button id="livesBtn" type="button" class="sec opt"></button><button id="bossBtn" type="button" class="sec opt"></button></div>
+  <p class="ver">Versie 13</p>
   <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
 </div>
 <div id="calib" class="overlay" hidden>
@@ -1238,11 +1239,11 @@ function showBanner() {
 function startGame() {
   ['start', 'calib', 'end'].forEach(id => $(id).hidden = true); $('hud').hidden = false;
   document.body.classList.add('playing');
-  mode = 'play'; lvl = 0; lvlT = 0; ok = 0; total = 0; nextGap = 26;
+  mode = 'play'; lvl = bossOnly ? BOSS_IDX : 0; lvlT = 0; ok = 0; total = 0; nextGap = 26;
   coins = 0; lvlCoins = 0; lvlStars = []; lives = 3; bossBeaten = false; drawHearts(); bossReset();
   obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; });
   updateScore(); showBanner();
-  spawnTrail(-40);   // something to grab straight away
+  if (!bossOnly) spawnTrail(-40);   // something to grab straight away
 }
 function beginCalib() {
   if (!landmarker || camMode === 'near') { startGame(); return; }
@@ -1260,6 +1261,7 @@ function finish(over) {
   $('endPts').innerHTML = `<i class="coin"></i> ${coins} ${coins === 1 ? 'punt' : 'punten'}`;
   $('endScore').innerHTML = `${st} van de ${LEVELS.filter(l => !l.boss).length * 5} zeesterren${bossBeaten ? ' · Okto verslagen! 🐙' : ''}<br>` +
     lvlStars.map(o => `${o.l}: ${'★'.repeat(o.n)}${'☆'.repeat(5 - o.n)}`).join(' &nbsp; ');
+  if (bossOnly) { $('endTitle').textContent = bossBeaten ? 'Okto verslagen! 🐙' : 'Game over!'; $('endScore').textContent = `${bs_.dodged} van de ${BOSS_N} aanvallen ontweken`; }
   $('end').hidden = false;
   over ? [392, 330, 262, 196].forEach((f, i) => setTimeout(() => beep([f], .22, 'triangle', .18), i * 220)) : beep([523, 659, 784, 1046, 1318], .12, 'triangle', .2);
 }
@@ -1292,6 +1294,11 @@ function loseLife() {
 }
 function drawLivesBtn() { $('livesBtn').textContent = livesOn ? 'Levens: aan (3 ❤)' : 'Levens: uit (oneindig)'; }
 drawLivesBtn();
+let bossOnly = false; try { bossOnly = localStorage.getItem('aqua-boss') === 'on'; } catch (e) {}
+const BOSS_IDX = LEVELS.findIndex(l => l.boss);
+function drawBossBtn() { $('bossBtn').textContent = (bossOnly ? '☑' : '☐') + ' Alleen eindbaas'; }
+drawBossBtn();
+$('bossBtn').onclick = () => { bossOnly = !bossOnly; try { localStorage.setItem('aqua-boss', bossOnly ? 'on' : 'off'); } catch (e) {} drawBossBtn(); };
 $('livesBtn').onclick = () => { livesOn = !livesOn; try { localStorage.setItem('aqua-lives', livesOn ? 'on' : 'off'); } catch (e) {} drawLivesBtn(); };
 
 // 3D pickups: gold coins (1), purple gems (5), hearts (+1 life)
@@ -1415,7 +1422,7 @@ function update(dt, t) {
 
   if (playing && (L0.boss ? bs_.state === 'gone' : lvlT > L0.dur + 3.6 && obs.length === 0 && !items.some(i => i.on))) {
     if (L0.boss) { bossBeaten = true; prevMsg = 'Okto is verslagen! 🐙'; } else { const n = starCount(); lvlStars.push({ l: L0.name, n }); prevMsg = `${L0.name}: ${'★'.repeat(n)}${'☆'.repeat(5 - n)}`; }
-    lvl++; lvlT = 0; lvlCoins = 0; updateScore(); if (lvl >= LEVELS.length) finish(); else { nextGap = 22; showBanner(); } }
+    lvl++; lvlT = 0; lvlCoins = 0; updateScore(); if (lvl >= LEVELS.length || (bossOnly && L0.boss)) finish(); else { nextGap = 22; showBanner(); } }
   updateBoss(dt, t, playing);
 
   // player motion
