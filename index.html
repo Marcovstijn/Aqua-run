@@ -84,7 +84,7 @@ button.sec{background:rgba(255,255,255,.2);color:#fff;box-shadow:none}
   <p class="txt">Zwem als schildpad door de oceaan. Zwem omhoog, duik onder kwallen door en zwem om rotsen heen! Kies hoe je speelt:</p>
   <p id="status" class="txt">3D-wereld laden…</p>
   <div class="modes"><button id="goFar" type="button">Ver weg<small>heel lichaam · 2 à 3 meter</small></button><button id="goNear" type="button">Dichtbij<small>stuur met één hand</small></button></div>
-  <p class="ver">Versie 8</p>
+  <p class="ver">Versie 9</p>
   <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
 </div>
 <div id="calib" class="overlay" hidden>
@@ -799,8 +799,9 @@ async function initPose() {
     const fs = await FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${V}/wasm`);
     const opts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
     try { landmarker = await PoseLandmarker.createFromOptions(fs, opts('GPU')); } catch (e) { landmarker = await PoseLandmarker.createFromOptions(fs, opts('CPU')); }
-    const hopts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: d }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .5, minTrackingConfidence: .5 });
-    try { handLm = await HandLandmarker.createFromOptions(fs, hopts('GPU')); } catch (e) { try { handLm = await HandLandmarker.createFromOptions(fs, hopts('CPU')); } catch (e2) { console.error(e2); } }
+    const hopts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: d }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .35, minHandPresenceConfidence: .35, minTrackingConfidence: .35 });
+    const order = mobile ? ['CPU', 'GPU'] : ['GPU', 'CPU'];
+    for (const d of order) { if (handLm) break; try { handLm = await HandLandmarker.createFromOptions(fs, hopts(d)); } catch (e) { console.error(e); } }
     $('status').textContent = 'Klaar! Kies hoe je speelt.';
   } catch (e) { console.error(e); $('status').textContent = 'Bewegingsherkenning kon niet laden. Testen met het toetsenbord kan wel.'; }
 }
@@ -846,37 +847,50 @@ function readPose() {
 // close-by mode: track ONE hand only; its place in the camera picture steers the turtle
 const HAND_BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
 let handLm = null, handHist = [];
+let poseTick = 0;
 function readHand() {
-  if (!handLm || video.readyState < 2 || video.currentTime === lastVT) return;
+  if ((!handLm && !landmarker) || video.readyState < 2 || video.currentTime === lastVT) return;
   lastVT = video.currentTime;
-  const res = handLm.detectForVideo(video, performance.now()), t = now();
-  sk.width = sk.clientWidth; sk.height = sk.clientHeight; sx.clearRect(0, 0, sk.width, sk.height);
-  const hs = res.landmarks || [];
-  inp.present = hs.length > 0;
-  if (!hs.length) { if (inp.steer) { inp.steer.x *= .95; inp.steer.y *= .95; } inp.handsUpT = 0; return; }
-  // prefer the right hand (the camera picture is not mirrored, so MediaPipe labels it "Left"); with one hand in view, use that one
-  let idx = 0;
-  const lab = res.handedness || res.handednesses;
-  if (hs.length > 1 && lab) { const r = lab.findIndex(h => h[0] && h[0].categoryName === 'Left'); if (r >= 0) idx = r; }
-  const h = hs[idx], palm = [0, 5, 9, 13, 17];
-  const cxh = palm.reduce((a, i) => a + h[i].x, 0) / 5, cyh = palm.reduce((a, i) => a + h[i].y, 0) / 5;
-  // draw the tracked hand in the preview
+  const t = now(), W = sk.width = sk.clientWidth, H = sk.height = sk.clientHeight; sx.clearRect(0, 0, W, H);
   sx.strokeStyle = '#ffd45c'; sx.lineWidth = 3; sx.lineCap = 'round';
-  for (const [a, b] of HAND_BONES) { sx.beginPath(); sx.moveTo((1 - h[a].x) * sk.width, h[a].y * sk.height); sx.lineTo((1 - h[b].x) * sk.width, h[b].y * sk.height); sx.stroke(); }
-  sx.fillStyle = '#7ff3ff'; sx.beginPath(); sx.arc((1 - cxh) * sk.width, cyh * sk.height, 9, 0, TAU); sx.fill();
+  let pt = null, src = '';
+  // 1) the hand model: precise, needs the hand itself in view
+  if (handLm) {
+    const res = handLm.detectForVideo(video, performance.now()), hs = res.landmarks || [];
+    if (hs.length) {
+      let idx = 0; const lab = res.handedness || res.handednesses;
+      if (hs.length > 1 && lab) { const r = lab.findIndex(h => h[0] && h[0].categoryName === 'Left'); if (r >= 0) idx = r; }
+      const h = hs[idx], palm = [0, 5, 9, 13, 17];
+      pt = { x: palm.reduce((a, i) => a + h[i].x, 0) / 5, y: palm.reduce((a, i) => a + h[i].y, 0) / 5 }; src = 'hand';
+      for (const [a, b] of HAND_BONES) { sx.beginPath(); sx.moveTo((1 - h[a].x) * W, h[a].y * H); sx.lineTo((1 - h[b].x) * W, h[b].y * H); sx.stroke(); }
+    }
+  }
+  // 2) fallback: the wrist from the body model, which only needs head, shoulders and arms in view
+  if (!pt && landmarker && (!handLm || ++poseTick % 2 === 0)) {
+    const r = landmarker.detectForVideo(video, performance.now()), lm = r.landmarks && r.landmarks[0];
+    if (lm) {
+      for (const [a, b] of [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16]]) { sx.beginPath(); sx.moveTo((1 - lm[a].x) * W, lm[a].y * H); sx.lineTo((1 - lm[b].x) * W, lm[b].y * H); sx.stroke(); }
+      const c = [[16, 20], [15, 19]].filter(([w]) => lm[w].visibility > .45).map(([w, f]) => ({ x: (lm[w].x + lm[f].x) / 2, y: (lm[w].y + lm[f].y) / 2, w }));
+      const pick = c.find(q => q.w === 16) || c[0];   // prefer the right hand
+      if (pick) { pt = pick; src = 'pols'; }
+    }
+  }
+  sx.font = '600 13px Fredoka, sans-serif'; sx.fillStyle = pt ? '#5cf2a0' : '#ffd45c';
+  sx.fillText(pt ? '✓ ' + src : 'zoek hand…', 8, H - 8);
+  inp.present = !!pt;
+  if (!pt) { if (inp.steer) { inp.steer.x *= .95; inp.steer.y *= .95; } inp.handsUpT = 0; return; }
+  sx.fillStyle = '#7ff3ff'; sx.beginPath(); sx.arc((1 - pt.x) * W, pt.y * H, 9, 0, TAU); sx.fill();
   // hand in the middle of the picture = turtle in the middle; edges of the picture = far left/right/up/down
-  const tx = THREE.MathUtils.clamp(((1 - cxh) - .5) / .28, -1, 1), ty = THREE.MathUtils.clamp(-(cyh - .5) / .26, -1, 1);
+  const tx = THREE.MathUtils.clamp(((1 - pt.x) - .5) / .28, -1, 1), ty = THREE.MathUtils.clamp(-(pt.y - .42) / .24, -1, 1);   // a raised hand sits high in the picture: neutral a bit above the middle
   if (!inp.steer) inp.steer = { x: tx, y: ty };
   inp.steer.x += (tx - inp.steer.x) * .5; inp.steer.y += (ty - inp.steer.y) * .5;
   inp.jumping = inp.steer.y > .55; inp.ducking = inp.steer.y < -.55; inp.lane = Math.abs(inp.steer.x) > .45 ? Math.sign(inp.steer.x) : 0;
   if (inp.jumping) inp.jumpT = t; if (inp.ducking) inp.duckT = t; if (inp.lane) inp.dodgeT = t;
-  // moving the hand a lot makes the turtle swim faster
-  handHist.push({ t, x: cxh, y: cyh }); while (handHist.length && t - handHist[0].t > 1) handHist.shift();
+  handHist.push({ t, x: pt.x, y: pt.y }); while (handHist.length && t - handHist[0].t > 1) handHist.shift();
   let v = 0; for (let i = 1; i < handHist.length; i++) v += Math.hypot(handHist[i].x - handHist[i - 1].x, handHist[i].y - handHist[i - 1].y);
   const span = handHist.length > 1 ? handHist.at(-1).t - handHist[0].t : 1;
   eW += (v / span / 1.2 - eW) * .15; inp.energy = Math.min(1, .55 + eW);
-  // hand held high at the top of the picture on the end screen = play again
-  if (cyh < .2) inp.handsUpT += 1 / 30; else inp.handsUpT = 0;
+  if (pt.y < .2) inp.handsUpT += 1 / 30; else inp.handsUpT = 0;
 }
 function setCamMode(m) {
   camMode = m; try { localStorage.setItem('aqua-mode', m); } catch (e) {}
