@@ -105,9 +105,9 @@ body.boss #stars{display:none}
   <h1 class="txt">Aqua-run</h1>
   <p class="txt">Zwem als schildpad door de oceaan, ontwijk rotsen, kwallen en haaien en pak gouden munten: elke 10 munten = een zeester! Kies hoe je speelt:</p>
   <p id="status" class="txt">3D-wereld laden…</p>
-  <div class="modes"><button id="goFar" type="button">Ver weg<small>heel lichaam · 2 à 3 meter</small></button><button id="goNear" type="button">Dichtbij<small>stuur met één hand</small></button></div>
+  <div class="modes"><button id="goFar" type="button">Ver weg<small>stuur met je hele lichaam · 2 à 3 meter</small></button><button id="goNear" type="button">Dichtbij<small>stuur met één hand</small></button></div>
   <div class="modes"><button id="livesBtn" type="button" class="sec opt"></button><button id="bossBtn" type="button" class="sec opt"></button></div>
-  <p class="ver">Versie 13</p>
+  <p class="ver">Versie 14</p>
   <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
 </div>
 <div id="calib" class="overlay" hidden>
@@ -814,18 +814,18 @@ function shot(kind) {
 }
 const eyeWhite2 = new THREE.MeshStandardMaterial({ color: 0xd9a830, roughness: .2, metalness: .4 });
 const ATTACKS = {
-  bubble: { far: ['BELLEN!', 'Ga uit de bellenstraal!'], near: ['BELLEN!', 'Ga uit de bellenstraal!'], col: '#7ff3ff' },
-  wall: { far: ['BELLENMUUR!', 'Spring of buk!'], near: ['BELLENMUUR!', 'Hand omhoog of omlaag!'], col: '#7ff3ff' },
+  bubble: { far: ['BELLEN!', 'Loop uit de bellenstraal!'], near: ['BELLEN!', 'Ga uit de bellenstraal!'], col: '#7ff3ff' },
+  wall: { far: ['BELLENMUUR!', 'Handen omhoog of buk!'], near: ['BELLENMUUR!', 'Hand omhoog of omlaag!'], col: '#7ff3ff' },
   column: { far: ['BELLENZUIL!', 'Stap opzij!'], near: ['BELLENZUIL!', 'Hand opzij!'], col: '#7ff3ff' },
   star: { far: ['ZEESTERREN!', 'Ze volgen je, ontwijk ze!'], near: ['ZEESTERREN!', 'Ze volgen je, ontwijk ze!'], col: '#ffb547' },
-  fish: { far: ['VISSEN!', 'Spring of buk!'], near: ['VISSEN!', 'Hand omhoog of omlaag!'], col: '#ffd23f' },
+  fish: { far: ['VISSEN!', 'Handen omhoog of buk!'], near: ['VISSEN!', 'Hand omhoog of omlaag!'], col: '#ffd23f' },
 };
 function bossReset() { bs_.state = 'off'; okto.visible = false; bs_.volleys = []; shotPool.forEach(s => { s.on = false; s.m.visible = false; }); }
 function bossStart() { bossReset(); bs_.state = 'enter'; bs_.t = 0; bs_.dodged = 0; bs_.next = 2.2; bs_.last = ''; okto.visible = true; okto.position.set(0, -10, -70); okto.scale.setScalar(BOSS_S); okto.rotation.set(0, 0, 0); updateScore(); }
 function attack(force) {
   const near = camMode === 'near';
   let kind = force || pick(['bubble', 'wall', 'column', 'star', 'fish'].filter(k => k !== bs_.last)); bs_.last = kind;
-  const tx = THREE.MathUtils.clamp(pl.x, -LX, LX), ty = near ? THREE.MathUtils.clamp(pl.y, .7, 3.5) : 1.6;
+  const tx = THREE.MathUtils.clamp(pl.x, -LX, LX), ty = THREE.MathUtils.clamp(pl.y, .7, 3.5);
   let parts = [], T = 2.1;
   if (kind === 'bubble') for (let i = 0; i < 16; i++) parts.push({ x: tx + rnd(-.25, .25), y: ty + rnd(-.25, .25), d: i * .075, r: rnd(.5, .95) });      // a stream aimed at you
   else if (kind === 'wall') for (let i = 0; i < 14; i++) parts.push({ x: -3.4 + i * .52, y: ty + rnd(-.2, .2), d: rnd(0, .15), r: rnd(.6, .95) });   // horizontal band
@@ -881,7 +881,7 @@ function updateBoss(dt, t, playing) {
       v.done = true;
       if (!v.hit && playing && bs_.state === 'fight') {
         bs_.dodged++; sOk(); burst(turtle.position); fxText(bs_.dodged >= BOSS_N ? 'Okto verslagen!' : `Ontweken! ${bs_.dodged}/${BOSS_N}`, '#5cf2a0'); updateScore();
-        if (bs_.dodged === 5 && livesOn && lives < 3) put('heart', pick([-1, 1]) * LX, camMode === 'near' ? pick([.75, 3.5]) : 1.6, -40);
+        if (bs_.dodged === 5 && livesOn && lives < 3) put('heart', pick([-1, 1]) * LX, pick([.75, 3.5]), -40);
         if (bs_.dodged >= BOSS_N) { bs_.state = 'beaten'; bs_.t = 0; coins += 10; [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => setTimeout(() => beep([f], .15, 'triangle', .2), i * 120)); }
       }
     }
@@ -921,8 +921,8 @@ const LEVELS = [
 ];
 const MOVES = {
   far: {
-    swim: { b: 'Zwemmen', s: 'ren op de plek', pose: 'run' },
-    up: { b: 'Omhoog', s: 'spring!', pose: 'jump' },
+    swim: { b: 'Sturen', s: 'loop naar links of rechts', pose: 'dodge' },
+    up: { b: 'Omhoog', s: 'handen omhoog!', pose: 'jump' },
     down: { b: 'Duiken', s: 'buk!', pose: 'duck' },
     side: { b: 'Opzij', s: 'stap opzij!', pose: 'dodge' },
   },
@@ -934,7 +934,7 @@ const MOVES = {
   },
 };
 const PROMPTS = {
-  far: { up: ['OMHOOG!', 'Spring!', '#ffd45c'], down: ['DUIKEN!', 'Buk!', '#ff8fd8'], side: ['OPZIJ!', 'Stap opzij!', '#7ff3ff'], shark: ['HAAI!', 'Spring, buk of stap opzij!', '#ff6b6b'] },
+  far: { up: ['OMHOOG!', 'Handen omhoog!', '#ffd45c'], down: ['DUIKEN!', 'Buk!', '#ff8fd8'], side: ['OPZIJ!', 'Stap opzij!', '#7ff3ff'], shark: ['HAAI!', 'Handen omhoog, buk of stap opzij!', '#ff6b6b'] },
   near: { up: ['OMHOOG!', 'Hand omhoog!', '#ffd45c'], down: ['DUIKEN!', 'Hand omlaag!', '#ff8fd8'], side: ['OPZIJ!', 'Hand opzij!', '#7ff3ff'], shark: ['HAAI!', 'Hand omhoog of omlaag!', '#ff6b6b'] },
 };
 let camMode = 'far'; try { camMode = localStorage.getItem('aqua-mode') === 'near' ? 'near' : 'far'; } catch (e) {}
@@ -1140,21 +1140,24 @@ function readPose() {
     } else calibBuf = [];
     return;
   }
+  // body position steers the turtle: where you stand = left/right, hands up = up, crouch = down, stand normally = middle
   const h = base.h;
-  const hipLift = (base.hipY - hipY) / h, ankLift = (base.ankY - ankY) / h, shDrop = (shY - base.shY) / h, shift = (hipX - base.hipX) / base.sw;
-  inp.jumping = hipLift > .09 && ankLift > .04; inp.ducking = shDrop > .17;
-  if (inp.jumping) inp.jumpT = t; if (inp.ducking) inp.duckT = t;
-  inp.lane = shift < -.7 ? -1 : shift > .7 ? 1 : 0; if (inp.lane) inp.dodgeT = t;
-  // swim energy: alternating knees (running in place) or alternating arms (swim strokes)
-  hist.push({ t, k: (lm[L.lKn].y - lm[L.rKn].y) / h, w: (lm[L.lWr].y - lm[L.rWr].y) / h });
-  while (hist.length && t - hist[0].t > 1) hist.shift();
-  let vk = 0, vw = 0; for (let i = 1; i < hist.length; i++) { vk += Math.abs(hist[i].k - hist[i - 1].k); vw += Math.abs(hist[i].w - hist[i - 1].w); }
+  const hipLift = (base.hipY - hipY) / h, shDrop = (shY - base.shY) / h;
+  const wrY = Math.min(lm[L.lWr].visibility > .4 ? lm[L.lWr].y : 9, lm[L.rWr].visibility > .4 ? lm[L.rWr].y : 9);
+  const hands = THREE.MathUtils.clamp(((shY - wrY) / h - .05) / .3, 0, 1);          // wrist above the shoulders
+  const jump = THREE.MathUtils.clamp((hipLift - .05) / .12, 0, 1);
+  const up = Math.max(hands, jump), down = THREE.MathUtils.clamp((shDrop - .07) / .2, 0, 1);
+  const tx = THREE.MathUtils.clamp((hipX - base.hipX) / (base.sw * 2), -1, 1), ty = up > down ? up : -down;
+  if (!inp.steer) inp.steer = { x: tx, y: ty };
+  inp.steer.x += (tx - inp.steer.x) * .35; inp.steer.y += (ty - inp.steer.y) * .35;
+  inp.jumping = inp.steer.y > .55; inp.ducking = inp.steer.y < -.55; inp.lane = Math.abs(inp.steer.x) > .45 ? Math.sign(inp.steer.x) : 0;
+  if (inp.jumping) inp.jumpT = t; if (inp.ducking) inp.duckT = t; if (inp.lane) inp.dodgeT = t;
+  // swim speed: any movement helps, but standing still still swims
+  hist.push({ t, x: hipX, y: shY, w: wrY }); while (hist.length && t - hist[0].t > 1) hist.shift();
+  let v = 0; for (let i = 1; i < hist.length; i++) v += Math.abs(hist[i].x - hist[i - 1].x) + Math.abs(hist[i].y - hist[i - 1].y) + Math.abs(hist[i].w - hist[i - 1].w) * .5;
   const span = hist.length > 1 ? hist.at(-1).t - hist[0].t : 1;
-  eK += (vk / span / 1.1 - eK) * .15; eW += (vw / span / 2.2 - eW) * .15;
-  inp.energy = Math.min(1, Math.max(eK, eW));
-  if (!inp.jumping && !inp.ducking && !inp.lane && feet) {
-    base.hipX += (hipX - base.hipX) * .004; base.shY += (shY - base.shY) * .004; base.hipY += (hipY - base.hipY) * .004; base.ankY += (ankY - base.ankY) * .004;
-  }
+  eK += (v / span / h / 1.5 - eK) * .15; inp.energy = Math.min(1, .6 + eK * .5);
+  if (Math.abs(ty) < .05 && feet) { base.shY += (shY - base.shY) * .003; base.hipY += (hipY - base.hipY) * .003; base.ankY += (ankY - base.ankY) * .003; }   // slow drift fix (not sideways: the middle stays the middle)
 }
 // close-by mode: track ONE hand only; its place in the camera picture steers the turtle
 const HAND_BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
@@ -1318,7 +1321,7 @@ function item(kind) {
 function put(kind, x, y, z) { const it = item(kind); it.x = x; it.y = y; it.m.position.set(x, y, z); return it; }
 const NY = [.75, 1.6, 2.6, 3.5];   // swim heights in close-up mode
 function spawnTrail(z0) {   // a line of 9 coins that leads the turtle somewhere
-  const n = 9, gap = 2.6, near = camMode === 'near', gem = Math.random() < .3 ? 4 : -1;
+  const n = 9, gap = 2.6, near = true, gem = Math.random() < .3 ? 4 : -1;
   let a, b;
   if (near) { a = [rnd(-2.6, 2.6), pick(NY)]; b = Math.random() < .5 ? a : [rnd(-2.6, 2.6), pick(NY)]; }
   else { const la = pick([-1, 0, 1]), lb = Math.random() < .5 ? la : pick([-1, 0, 1]); a = [la * LX, 1.6]; b = [lb * LX, 1.6]; }
@@ -1337,7 +1340,7 @@ function spawnLoot(o, more) {
   else if (o.type === 'side') { const sd = pick([-1, 1]); for (let i = -1; i <= 1; i++) put('coin', sd * LX, 1.6, z + i * 2.2); }
   if (!more) return;
   spawnTrail(z - 9);
-  if (livesOn && lives < 3 && Math.random() < .3) put('heart', pick([-1, 1]) * LX * 1.05, camMode === 'near' ? pick([.75, 3.5]) : pick([1.6, 3.6]), z - 20);   // tucked away in a corner
+  if (livesOn && lives < 3 && Math.random() < .3) put('heart', pick([-1, 1]) * LX * 1.05, pick([.75, 3.5]), z - 20);   // tucked away in a corner
 }
 let combo = 0, comboT = 0;
 function updateItems(dt, speed, t, playing) {
@@ -1405,7 +1408,7 @@ function update(dt, t) {
     if (!o.done && o.g.position.z > (o.type === 'shark' ? -60 : -46) && !next) next = o;
     if (!o.done && o.g.position.z >= 0) {
       o.done = true; total++;
-      const pass = camMode === 'near' && inp.steer
+      const pass = inp.steer
         ? (o.type === 'up' ? pl.y > 2.9 : o.type === 'down' ? pl.y < 1.05 : o.type === 'shark' ? sharkMiss(o) : Math.abs(pl.x) > 1.5)
         : o.type === 'shark' ? sharkMiss(o) : o.type === 'up' ? t - inp.jumpT < .9 : o.type === 'down' ? (inp.ducking || t - inp.duckT < .6) : (inp.lane !== 0 || t - inp.dodgeT < .35);
       o.res = pass;
@@ -1427,7 +1430,7 @@ function update(dt, t) {
 
   // player motion
   let ty = 1.6, tx = playing ? inp.lane * LX : 0;
-  const steering = playing && camMode === 'near' && inp.steer;
+  const steering = playing && inp.steer;
   if (steering) { tx = inp.steer.x * LX * 1.1; ty = 1.6 + inp.steer.y * (inp.steer.y > 0 ? 2.3 : 1.15); }
   else if (playing && t - inp.jumpT < .9) ty = 3.8; else if (playing && (inp.ducking || t - inp.duckT < .6)) ty = .55;
   // whoosh when the turtle swims to a new spot (up, down or sideways)
@@ -1501,7 +1504,7 @@ setMute(muted);
 $('again').onclick = restart;
 
 $('status').textContent = 'Camera en bewegingsherkenning laden…';
-window.duik = { spawn, inp, setCamMode, setHandLm: v => { handLm = v; }, items: () => items.filter(i => i.on && !i.got).map(i => [i.kind, i.m.position.x, i.y, i.m.position.z]), attack: k => attack(k), bossHold: () => { bs_.next = 1e9; }, goLevel: n => { lvl = n; lvlT = 0; obs.forEach(o => o.g.visible = false); obs = []; showBanner(); }, boss: () => ({ state: bs_.state, dodged: bs_.dodged, aims: bs_.volleys.filter(v => !v.done).flatMap(v => v.parts.map(p => [p.x, p.y])) }), state: () => ({ mode, lvl, coins, lvlCoins, lives, livesOn, items: items.filter(i => i.on).length, pl: [pl.x, pl.y] }), obsInfo: () => obs.map(o => [o.type, o.g.visible, o.g.position.toArray().map(v => +v.toFixed(1)), o.g.children.length]) };
+window.duik = { spawn, inp, setCamMode, setHandLm: v => { handLm = v; }, setPoseLm: v => { landmarker = v; }, items: () => items.filter(i => i.on && !i.got).map(i => [i.kind, i.m.position.x, i.y, i.m.position.z]), attack: k => attack(k), bossHold: () => { bs_.next = 1e9; }, goLevel: n => { lvl = n; lvlT = 0; obs.forEach(o => o.g.visible = false); obs = []; showBanner(); }, boss: () => ({ state: bs_.state, dodged: bs_.dodged, aims: bs_.volleys.filter(v => !v.done).flatMap(v => v.parts.map(p => [p.x, p.y])) }), state: () => ({ mode, lvl, coins, lvlCoins, lives, livesOn, items: items.filter(i => i.on).length, pl: [pl.x, pl.y] }), obsInfo: () => obs.map(o => [o.type, o.g.visible, o.g.position.toArray().map(v => +v.toFixed(1)), o.g.children.length]) };
 initPose();
 requestAnimationFrame(loop);
 </script>
