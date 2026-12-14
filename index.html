@@ -36,11 +36,11 @@ canvas.gl{position:fixed;inset:0;width:100vw!important;height:100vh!important;di
 #skel{position:absolute;inset:0;width:100%;height:100%}
 #tools{position:fixed;left:16px;bottom:16px;display:flex;gap:8px;flex-wrap:wrap;max-width:46vw}
 #tools,#camWrap{z-index:5}
-body:not(.playing) #tools{bottom:auto;top:16px;flex-direction:column;align-items:flex-start}
-body:not(.playing) #tools button{font-size:13px;padding:6px 12px;min-height:36px}
-body.playing #tools{display:none;bottom:16px;top:auto;max-width:60vw}
-body.playing.showtools #tools{display:flex}
-body.playing #tools button{font-size:13px;padding:6px 12px;min-height:36px}
+#tools{display:none!important;max-width:60vw}
+#tools button{font-size:13px!important;padding:6px 12px!important;min-height:36px!important}
+body.menu #tools{display:flex!important;bottom:auto;top:16px;flex-direction:column;align-items:flex-start}
+body:not(.menu).showtools #tools{display:flex!important}
+body.menu #home{display:none}
 .ver{font-size:14px;opacity:.6}
 #camMsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;font-size:13px;line-height:1.25;background:rgba(0,0,0,.6)}
 #camMsg[hidden]{display:none}
@@ -105,7 +105,7 @@ body.boss #stars{display:none}
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
 </script>
 </head>
-<body>
+<body class="menu">
 <div id="hud" hidden>
   <div id="lvl" class="txt"><b id="lvlName">Level 1</b><span id="lvlTheme">Koraalrif</span></div>
   <div id="score" class="txt"><i class="coin"></i><b id="scoreTxt">0 / 50</b></div>
@@ -116,7 +116,7 @@ body.boss #stars{display:none}
 </div>
 <div id="vig"></div><div id="flash"></div>
 <div id="camWrap"><video id="cam" playsinline muted></video><canvas id="skel"></canvas><div id="camMsg" hidden></div></div>
-<div id="tools"><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button><button id="camSw" type="button">Camera wisselen</button></div>
+<div id="tools"><button id="home" type="button">🏠 Home</button><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button><button id="camSw" type="button">Camera wisselen</button></div>
 
 <div id="start" class="overlay">
   <h1 class="txt">Aqua-run</h1>
@@ -126,7 +126,7 @@ body.boss #stars{display:none}
   <p id="total" class="txt"></p>
   <div id="chars"></div>
   <div class="modes"><button id="livesBtn" type="button" class="sec opt"></button><button id="bossBtn" type="button" class="sec opt"></button></div>
-  <p class="ver">Versie 15</p>
+  <p class="ver">Versie 16</p>
   <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
 </div>
 <div id="calib" class="overlay" hidden>
@@ -1402,7 +1402,7 @@ function showBanner() {
 }
 function startGame() {
   ['start', 'calib', 'end'].forEach(id => $(id).hidden = true); $('hud').hidden = false;
-  document.body.classList.add('playing');
+  document.body.classList.add('playing'); document.body.classList.remove('menu', 'showtools');
   mode = 'play'; lvl = bossOnly ? BOSS_IDX : 0; lvlT = 0; ok = 0; total = 0; nextGap = 26;
   coins = 0; lvlCoins = 0; lvlStars = []; lives = 3; bossBeaten = false; drawHearts(); bossReset();
   obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; });
@@ -1411,12 +1411,12 @@ function startGame() {
 }
 function beginCalib() {
   if (!landmarker || camMode === 'near') { startGame(); return; }
-  base.ok = false; calibBuf = []; mode = 'calib';
+  base.ok = false; calibBuf = []; mode = 'calib'; document.body.classList.remove('menu', 'showtools');
   ['start', 'end'].forEach(id => $(id).hidden = true); $('calib').hidden = false; $('calTitle').textContent = 'Ga klaarstaan';
 }
 function restart() { base.ok || camMode === 'near' ? startGame() : beginCalib(); }
 function finish(over) {
-  document.body.classList.remove('playing');
+  document.body.classList.remove('playing', 'showtools'); document.body.classList.add('menu');
   mode = 'end'; $('hud').hidden = true; $('prompt').classList.remove('on'); $('banner').hidden = true;
   if (over && !LEVELS[lvl].boss) lvlStars.push({ l: LEVELS[lvl].name, n: starCount() });
   bossReset(); document.body.classList.remove('boss');
@@ -1655,13 +1655,20 @@ $('camSw').onclick = () => nextCamera();
 // while playing the buttons are hidden; tap the screen to show them for a few seconds
 let toolsT = 0;
 addEventListener('pointerdown', e => {
-  if (!document.body.classList.contains('playing') || e.target.closest('#tools') || e.target.closest('#camWrap')) { clearTimeout(toolsT); if (e.target.closest('#tools')) toolsT = setTimeout(() => document.body.classList.remove('showtools'), 4000); return; }
+  if (document.body.classList.contains('menu') || e.target.closest('#tools') || e.target.closest('#camWrap')) { clearTimeout(toolsT); if (e.target.closest('#tools')) toolsT = setTimeout(() => document.body.classList.remove('showtools'), 4000); return; }
   document.body.classList.toggle('showtools'); clearTimeout(toolsT); toolsT = setTimeout(() => document.body.classList.remove('showtools'), 4000);
 });
 const go = m => { setCamMode(m); ambience(); startMusic(); phoneMode(); beginCalib(); };
 $('goFar').onclick = () => go('far');
 $('goNear').onclick = () => go('near');
-$('menu').onclick = () => { $('end').hidden = true; $('start').hidden = false; mode = 'start'; };
+function goHome() {
+  mode = 'start'; ['end', 'calib', 'banner'].forEach(id => $(id).hidden = true); $('hud').hidden = true; $('prompt').classList.remove('on');
+  obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; }); bossReset();
+  document.body.classList.remove('playing', 'showtools', 'boss'); document.body.classList.add('menu');
+  drawChars(); $('start').hidden = false;
+}
+$('menu').onclick = goHome;
+$('home').onclick = goHome;
 $('snd').onclick = () => { audio(); setMute(!muted); };
 setMute(muted);
 $('again').onclick = restart;
