@@ -135,7 +135,7 @@ body.pk #score .coin{display:none}
   <p id="total" class="txt"></p>
   <div id="chars"></div>
   <div class="modes"><button id="livesBtn" type="button" class="sec opt"></button><button id="bossBtn" type="button" class="sec opt"></button></div>
-  <p class="ver">Versie 18</p>
+  <p class="ver">Versie 19</p>
   <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
 </div>
 <div id="calib" class="overlay" hidden>
@@ -627,121 +627,287 @@ const finGeo = (pts, depth, plane) => {   // plane 'side': shape (z,y) seen from
   if (plane === 'side') { g.rotateY(-Math.PI / 2); g.translate(depth / 2, 0, 0); } else { g.rotateX(Math.PI / 2); g.translate(0, depth / 2, 0); }
   return g;
 };
-function dolphinModel(orca) {
-  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const prof = [[0, 0], [.05, .02], [.07, .1], [.085, .28], [.2, .36], [.33, .5], [.42, .75], [.46, 1.05], [.43, 1.4], [.35, 1.75], [.25, 2.05], [.15, 2.3], [.09, 2.5], [.06, 2.62]];
-  const spl = new THREE.SplineCurve(prof.map(([r, y]) => new THREE.Vector2(orca ? r * 1.12 : r, y))).getSpacedPoints(110).map(v => new THREE.Vector2(Math.max(0, v.x), v.y));
-  const bg = new THREE.LatheGeometry(spl, 72); bg.rotateX(Math.PI / 2);
-  { const q = bg.attributes.position; for (let i = 0; i < q.count; i++) { const z = q.getZ(i), y = q.getY(i); q.setY(i, y * .92 + (z > .25 && z < .8 ? .05 * Math.sin((z - .25) / .55 * Math.PI) : 0)); } }
-  bg.translate(0, 0, -1.25); bg.computeVertexNormals();
-  const S = THREE.MathUtils.smoothstep;
-  const orcaPat = (a, z) => {   // black with the white chin, belly, flank lobe and eye patch, grey saddle behind the fin
-    const wc = z < -1.17 ? -9 : z < -.6 ? -.3 : z < .05 ? THREE.MathUtils.lerp(-.3, -1.0, S(z, -.6, -.3)) : z < .85 ? -1.0 + 1.15 * Math.pow(Math.sin(Math.PI * (z - .05) / .8), .8) * S(z, .05, .25) : -9;
-    let w = 1 - S(a, wc - .015, wc + .015);
-    const da = a - (.42 + (z + .58) * .3), dz = (z + .5) / .2;
-    w = Math.max(w, 1 - S(dz * dz + (da / .13) * (da / .13), .92, 1.04));
-    const grey = S(a, .95, 1.2) * S(z, .22, .36) * (1 - S(z, .62, .78)) * .5;
-    return mixc(mixc([.02, .022, .03], [.45, .48, .52], grey), [.96, .97, .98], w);
-  };
-  let orcaTex = null;
-  if (orca) {
-    const NP = spl.length;
-    [orcaTex] = pixelTex(HI ? 1024 : 512, (px, py) => {
-      const phi = (px + 1) / 2 * TAU, v = 1 - (py + 1) / 2, k = Math.min(NP - 1, Math.max(0, Math.round(v * (NP - 1))));
-      const z = spl[k].y - 1.25, a = Math.atan2(-Math.cos(phi), Math.abs(Math.sin(phi)));
-      return orcaPat(a, z).map(c => c * 255);
-    });
+/* ---- building blocks for the realistic animals ---- */
+const lin = v => v.map(c => Math.pow(c, 2.2));
+function interp(st, z, k) {   // smooth (cubic Hermite) curve through stations [{z, ...}]
+  if (z <= st[0].z) return st[0][k]; const n = st.length; if (z >= st[n - 1].z) return st[n - 1][k];
+  let i = 0; while (st[i + 1].z < z) i++;
+  const a = st[i], b = st[i + 1], h = b.z - a.z, t = (z - a.z) / h;
+  const m = j => j <= 0 ? (st[1][k] - st[0][k]) / (st[1].z - st[0].z) : j >= n - 1 ? (st[n - 1][k] - st[n - 2][k]) / (st[n - 1].z - st[n - 2].z) : (st[j + 1][k] - st[j - 1][k]) / (st[j + 1].z - st[j - 1].z);
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * a[k] + (t3 - 2 * t2 + t) * h * m(i) + (-2 * t3 + 3 * t2) * b[k] + (t3 - t2) * h * m(i + 1);
+}
+// body of revolution with its own width, top and bottom height per station; u runs around (0 = belly), v head -> tail
+function loftBody(st, NS, NR) {
+  const z0 = st[0].z, z1 = st[st.length - 1].z, pos = [], uv = [], idx = [];
+  for (let j = 0; j <= NS; j++) {
+    const t = j / NS, z = z0 + (z1 - z0) * t, w = Math.max(0, interp(st, z, 'w')), ht = Math.max(0, interp(st, z, 'ht')), hb = Math.max(0, interp(st, z, 'hb')), yc = interp(st, z, 'y');
+    for (let i = 0; i <= NR; i++) { const ph = i / NR * TAU, cy = -Math.cos(ph); pos.push(w * Math.sin(ph), yc + (cy > 0 ? ht : hb) * cy, z); uv.push(i / NR, t); }
   }
-  if (!orca) paint(bg, (x, y, z) => {   // bottlenose: dark cape, grey flanks, pale belly
-    const a = Math.atan2(y, Math.abs(x) + 1e-4);
-    let c = mixc([.93, .9, .9], [.5, .6, .69], S(a, -.85, -.35));
-    c = mixc(c, [.2, .27, .34], S(a, .2 + .18 * Math.sin(z * 2.6 + 1), .55));
-    if (z < -.95) c = mixc(c, [.3, .36, .42], S(a, -.3, .2) * .6);
-    return c;
-  });
-  const skin = orca ? M({ color: 0xffffff, map: orcaTex, roughness: .25, metalness: .05 }, { key: 'orca3', rim: .55 }) : M({ color: 0xffffff, vertexColors: true, roughness: .22, metalness: .05 }, { key: 'dolph2', rim: 1 });
-  const finM = orca ? M({ color: 0x08090c, roughness: .25 }, { key: 'orcafin', rim: .55 }) : M({ color: 0x3a4a5a, roughness: .28 }, { key: 'dolfin', rim: 1 });
-  body.add(new THREE.Mesh(bg, skin));
-  const dorsal = orca ? finGeo([[.75, .3], [.98, 1.3], [1.1, 1.34], [1.2, .9], [1.45, .3]], .06, 'side') : finGeo([[.85, .33], [1.25, .9], [1.38, .88], [1.36, .62], [1.6, .28]], .05, 'side');
-  dorsal.translate(0, 0, -1.25); body.add(new THREE.Mesh(dorsal, finM));
-  [-1, 1].forEach(sd => {
-    const pg = orca ? finGeo([[0, 0], [.45, .12], [.62, .36], [.5, .52], [.2, .34]], .045, 'flat') : finGeo([[0, 0], [.42, .22], [.55, .42], [.18, .26]], .035, 'flat'); if (sd < 0) pg.scale(-1, 1, 1);
-    const pec = new THREE.Mesh(pg, finM); pec.position.set(sd * (orca ? .36 : .3), -.24, -.6); pec.rotation.z = sd * -.45; body.add(pec);
-    const e = new THREE.Mesh(new THREE.SphereGeometry(.05, 12, 10), eyeM); e.position.set(sd * (orca ? .31 : .27), .05, -.8); body.add(e);
-    const gl = new THREE.Mesh(new THREE.SphereGeometry(.015, 6, 4), glintM); gl.position.set(sd * (orca ? .345 : .305), .075, -.82); body.add(gl);
-  });
-  const blow = new THREE.Mesh(new THREE.SphereGeometry(.035, 8, 6), new THREE.MeshBasicMaterial({ color: 0x05070a })); blow.scale.set(1.6, .4, 1); blow.position.set(0, orca ? .47 : .42, -.45); body.add(blow);
-  const fl = new THREE.Group(); fl.position.set(0, 0, 1.25); body.add(fl);
-  const fg = finGeo([[0, 0], [.25, .1], [.62, .3], [.6, .42], [.32, .34], [.08, .36], [0, .3], [-.08, .36], [-.32, .34], [-.6, .42], [-.62, .3], [-.25, .1]], .035, 'flat');
-  fl.add(new THREE.Mesh(fg, finM));
-  g.scale.setScalar(orca ? 1.35 : 1.2);
-  g.userData.anim = (pl, t) => { fl.rotation.x = Math.sin(pl.phase) * .5; body.rotation.x = Math.sin(pl.phase - .8) * .06; };
-  return g;
+  for (let j = 0; j < NS; j++) for (let i = 0; i < NR; i++) { const a = j * (NR + 1) + i, b = a + 1, c = a + NR + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  g.computeVertexNormals();
+  const n = g.attributes.normal; for (let j = 0; j <= NS; j++) { const a = j * (NR + 1), b = a + NR;   // weld the seam under the belly
+    const x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), zz = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, zz) || 1; n.setXYZ(a, x / l, y / l, zz / l); n.setXYZ(b, x / l, y / l, zz / l); }
+  g.userData = { z0, z1 }; return g;
 }
-function paint(geo, fn) {   // per-vertex colours from local position
-  const q = geo.attributes.position, c = new Float32Array(q.count * 3);
-  for (let i = 0; i < q.count; i++) { const v = fn(q.getX(i), q.getY(i), q.getZ(i)); for (let k = 0; k < 3; k++) c[i * 3 + k] = Math.pow(v[k], 2.2); }   // sRGB -> linear
-  geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); return geo;
+function surfPt(st, z, cy, side, out = 0) {   // a point on the loft surface (cy: -1 belly .. 1 back)
+  const w = interp(st, z, 'w'), ht = interp(st, z, 'ht'), hb = interp(st, z, 'hb'), yc = interp(st, z, 'y'), sp = Math.sqrt(Math.max(0, 1 - cy * cy));
+  const p = new THREE.Vector3(side * w * sp, yc + (cy > 0 ? ht : hb) * cy, z);
+  if (out) { const nn = new THREE.Vector3(side * sp / Math.max(w, .01), cy / Math.max(cy > 0 ? ht : hb, .01), 0).normalize(); p.addScaledVector(nn, out); }
+  return p;
 }
-function mantaModel() {
-  const S = THREE.MathUtils.smoothstep, NU = 110, NV = 44;
-  const wing = (s, v, top) => {   // s: -1..1 across the span, v: 0..1 front to back
-    const a = Math.abs(s), le = -1.05 + 1.25 * Math.pow(a, 1.6), te = 1.0 - .8 * Math.pow(a, .7);
-    const x = s * 2.6, z = le + (te - le) * v;
-    const th = (.34 * Math.pow(Math.max(0, 1 - a * a), 1.6) + .015) * Math.pow(Math.sin(Math.PI * Math.min(.999, Math.max(.001, v))), .55);
-    return [x, top ? th : -th * .45, z];
-  };
-  const surf = top => {
-    const pos = [], idx = [];
-    for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) pos.push(...wing(-1 + 2 * i / NU, j / NV, top));
-    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1; top ? idx.push(a, c, b, b, c, d) : idx.push(a, b, c, b, d, c); }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals(); return geo;
-  };
-  const top = paint(surf(true), (x, y, z) => {   // black back with the white shoulder chevrons
-    let c = [.035, .04, .06];
-    const sx = Math.abs(x), dx = (sx - .85) / .6, dz = (z + .25 + (sx - .85) * .35) / .32;
-    c = mixc(c, [.86, .88, .9], (1 - S(dx * dx + dz * dz, .7, 1.05)) * S(sx, .3, .45));
-    c = mixc(c, [.2, .24, .3], S(sx, 2.1, 2.5) * .5);
-    return c;
-  });
-  const bot = paint(surf(false), (x, y, z) => {   // white belly, dark wing margins, a few spots
-    let c = [.94, .95, .96]; const sx = Math.abs(x);
-    c = mixc(c, [.12, .14, .18], S(sx, 1.7, 2.3));
-    for (const [px, pz] of [[.25, .25], [-.3, .45], [.15, .6], [-.1, .1]]) { const d = Math.hypot(x - px, z - pz); c = mixc(c, [.15, .15, .18], 1 - S(d, .05, .08)); }
-    return c;
-  });
+// skin texture painted in the loft's (u, v) space: fn(cy, side, t) -> [r, g, b, bump]
+function loftTex(N, fn) {
+  return pixelTex(N, (x, y) => { const ph = (x + 1) / 2 * TAU, t = (1 - y) / 2; return fn(-Math.cos(ph), Math.sin(ph) >= 0 ? 1 : -1, t, Math.sin(ph)); }, true);
+}
+// a fin swept along its span: mid(s, xc) gives the mid-surface point, nrm(s) the thickness direction, th(s) the max half-thickness
+const NACA = xc => 1.48 * (.2969 * Math.sqrt(xc) - .126 * xc - .3516 * xc * xc + .2843 * xc ** 3 - .1036 * xc ** 4) / .0600;
+function loftFin(S, K, mid, nrm, th, col) {
+  const pos = [], cols = [], idx = [];
+  for (let j = 0; j <= S; j++) {
+    const s = j / S, n = nrm(s), T = th(s);
+    for (let k = 0; k <= K; k++) {
+      const a = k / K * TAU, xc = (1 - Math.cos(a)) / 2, sd = Math.sin(a) >= 0 ? 1 : -1, m = mid(s, xc), o = T * NACA(Math.max(xc, 1e-4)) * sd * Math.min(1, Math.abs(Math.sin(a)) * 6);
+      pos.push(m[0] + n[0] * o, m[1] + n[1] * o, m[2] + n[2] * o); cols.push(...lin(col(s, xc, sd)));
+    }
+  }
+  for (let j = 0; j < S; j++) for (let k = 0; k < K; k++) { const a = j * (K + 1) + k, b = a + 1, c = a + K + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+const norm3 = (x, y, z) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };
+const cross3 = (a, b) => norm3(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]);
+// tail bend: the back part of the body (and every fin on it) swings with uBend
+function bendify(mat, uni, axis, z0, L) {
+  const prev = mat.onBeforeCompile, ck = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (sh, r) => { prev(sh, r); sh.uniforms.uBend = uni;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uBend;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      { float s = max(position.z - (${z0.toFixed(3)}), 0.) / ${L.toFixed(3)}; float f = s < 1. ? s * s : 2. * s - 1.; transformed.${axis} += uBend * f; }`); };
+  mat.customProgramCacheKey = () => ck() + 'b' + axis + z0 + L; return mat;
+}
+const wetSkin = (o, key, rim = .8) => underwater(new THREE.MeshPhysicalMaterial(Object.assign({ roughness: .42, metalness: 0, clearcoat: .7, clearcoatRoughness: .28 }, o)), { key, rim, caustics: .8 });
+function eyeBall(r, iris) {   // dark eye with a coloured iris ring, a wet highlight and a soft lid
   const g = new THREE.Group();
-  const mt = M({ color: 0xffffff, vertexColors: true, roughness: .45, side: THREE.DoubleSide }, { flap: .14, key: 'manta3', rim: 1.2 });
-  g.add(new THREE.Mesh(top, mt), new THREE.Mesh(bot, mt));
-  const dark = M({ color: 0x14181f, roughness: .5, side: THREE.DoubleSide }, { key: 'mantad', rim: 1 });
-  [-1, 1].forEach(sd => {   // curled cephalic fins either side of the wide mouth
-    const cf = new THREE.CylinderGeometry(.06, .13, .6, 12, 6, true); cf.rotateX(-Math.PI / 2);
-    const q = cf.attributes.position; for (let i = 0; i < q.count; i++) { const z = q.getZ(i), k = (-z + .3) / .6; q.setX(i, q.getX(i) * (1 + k * .4) - sd * k * k * .12); q.setY(i, q.getY(i) * .45 - k * k * .1); }
-    cf.computeVertexNormals(); const m = new THREE.Mesh(cf, dark); m.position.set(sd * .34, .02, -1.25); g.add(m);
-    const e = new THREE.Mesh(new THREE.SphereGeometry(.06, 10, 8), eyeM); e.position.set(sd * .4, .1, -.95); g.add(e);
-    const gl = new THREE.Mesh(new THREE.SphereGeometry(.018, 6, 4), glintM); gl.position.set(sd * .43, .13, -.98); g.add(gl);
-    for (let i = 0; i < 5; i++) { const gs = new THREE.Mesh(new THREE.BoxGeometry(.18, .01, .012), gillM); gs.position.set(sd * .42, -.1, -.55 + i * .1); gs.rotation.y = sd * .35; g.add(gs); }
-  });
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(.5, .05, .04), new THREE.MeshBasicMaterial({ color: 0x0a0c10 })); mouth.position.set(0, -.02, -1.06); g.add(mouth);
-  g.add(new THREE.Mesh(new THREE.CylinderGeometry(.012, .045, 2.0, 6).rotateX(Math.PI / 2).translate(0, .05, 1.95), dark));
-  g.scale.setScalar(.62);
-  g.userData.anim = () => {};
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), new THREE.MeshPhysicalMaterial({ color: iris, roughness: .1, clearcoat: 1 })));
+  const p = new THREE.Mesh(new THREE.SphereGeometry(r * .62, 16, 12), new THREE.MeshStandardMaterial({ color: 0x020203, roughness: .05 })); p.position.z = r * .45; g.add(p);
+  const hl = new THREE.Mesh(new THREE.SphereGeometry(r * .18, 8, 6), glintM); hl.position.set(-r * .3, r * .35, r * .85); g.add(hl);
   return g;
 }
-function sharkModel() {
-  const g = makeShark(true); g.scale.setScalar(.72); g.userData.jaw.rotation.x = -.12;
-  const S = THREE.MathUtils.smoothstep;   // great-white colouring: slate back, sharp line to a white belly, dark fin tips
-  const geo = paint(SHARK_GEO.clone(), (x, y, z) => {
-    const line = -.06 + .07 * Math.sin(z * 2.3 + .5) + (z < -1.3 ? .05 : 0);
-    let c = mixc([.95, .96, .96], [.42, .49, .56], S(y, line - .025, line + .025));
-    c = mixc(c, [.3, .35, .42], S(y, .2, .4));
-    if (Math.abs(y) > .55 || z > 1.7) c = mixc(c, [.16, .19, .24], S(Math.max(Math.abs(y), z > 1.7 ? (z - 1.7) * 1.5 + .55 : 0), .6, .95));
-    return c;
+const nz = (x, y, s) => hash3(Math.floor(x * s), Math.floor(y * s), 5);
+function vnoise(x, y, s) {   // smooth value noise
+  x *= s; y *= s; const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const h = (a, b) => hash3(a, b, 9); return THREE.MathUtils.lerp(THREE.MathUtils.lerp(h(xi, yi), h(xi + 1, yi), u), THREE.MathUtils.lerp(h(xi, yi + 1), h(xi + 1, yi + 1), u), v);
+}
+const fbm = (x, y) => vnoise(x, y, 6) * .5 + vnoise(x, y, 13) * .3 + vnoise(x, y, 29) * .2;
+const SS = THREE.MathUtils.smoothstep;
+const TEXN = HI ? 1024 : 512;
+
+/* ---- bottlenose dolphin ---- */
+function dolphinModel() {
+  const st = [
+    { z: -1.36, w: .0, ht: .0, hb: .0, y: -.09 }, { z: -1.33, w: .035, ht: .03, hb: .035, y: -.09 }, { z: -1.24, w: .058, ht: .048, hb: .055, y: -.09 },
+    { z: -1.1, w: .078, ht: .058, hb: .072, y: -.088 }, { z: -1.02, w: .12, ht: .075, hb: .1, y: -.075 }, { z: -.93, w: .19, ht: .19, hb: .15, y: -.04 },
+    { z: -.78, w: .26, ht: .29, hb: .22, y: -.01 }, { z: -.55, w: .33, ht: .35, hb: .29, y: 0 }, { z: -.2, w: .37, ht: .39, hb: .34, y: .01 },
+    { z: .12, w: .35, ht: .37, hb: .32, y: .01 }, { z: .42, w: .28, ht: .31, hb: .26, y: .01 }, { z: .7, w: .17, ht: .24, hb: .19, y: .02 },
+    { z: .9, w: .095, ht: .16, hb: .12, y: .02 }, { z: 1.04, w: .06, ht: .085, hb: .065, y: .02 }, { z: 1.12, w: .03, ht: .04, hb: .03, y: .02 }, { z: 1.14, w: 0, ht: 0, hb: 0, y: .02 }];
+  const z0 = st[0].z, z1 = st[st.length - 1].z;
+  const BACK = [.19, .22, .27], FLANK = [.5, .55, .61], BELLY = [.93, .9, .89];
+  const [tex, bump] = loftTex(TEXN, (cy, side, t, sx) => {
+    const z = z0 + (z1 - z0) * t, n = fbm(t * 3, cy + side * 3);
+    let c = mixc(BELLY, FLANK, SS(cy, -.62 + .1 * Math.sin(z * 3), -.28));
+    c = mixc(c, BACK, SS(cy, .28 + .16 * Math.sin(z * 2.4 + .8) - .1 * n, .62));
+    if (z < -1.0) c = mixc(c, mixc(FLANK, BELLY, .4), SS(-cy, .05, .45));   // pale lower jaw
+    const mouthY = -.12 + .25 * SS(z, -1.12, -.98);                       // the "smile"
+    let line = z < -.96 ? 1 - SS(Math.abs(cy - mouthY), .01, .045) : 0;
+    c = mixc(c, [.1, .1, .12], line * .85);
+    const eyeD = Math.hypot((z + .9) / .13, (cy - .02) / .15); c = mixc(c, [.2, .22, .26], (1 - SS(eyeD, .5, 1.2)) * .55);   // dark eye ring
+    const stripe = (1 - SS(Math.abs(cy - (.0 - (z + .85) * .5)), .03, .12)) * SS(z, -.88, -.8) * (1 - SS(z, -.55, -.4)); c = mixc(c, BACK, stripe * .35);
+    c = c.map(v => v * (.94 + .1 * n));
+    let b = 200 - line * 120;
+    const rake = Math.abs(Math.sin(z * 40 + cy * 25 + side)) < .03 && nz(t, cy, 7) > .75 && cy > -.3 ? 1 : 0;   // faint rake scars
+    c = mixc(c, [.75, .78, .8], rake * .25); b -= rake * 40;
+    return [c[0] * 255, c[1] * 255, c[2] * 255, b];
   });
-  g.children[0].geometry = geo;
-  g.children[0].material = M({ color: 0xffffff, vertexColors: true, roughness: .35, metalness: .06 }, { wag: .06, caustics: 1, key: 'pshark', rim: 1 });
-  g.userData.jaw.children[0].material = M({ color: 0xeeeeee, roughness: .4 }, { key: 'pjaw' });
-  const jaw = g.userData.jaw; g.userData.anim = (pl, t) => { jaw.rotation.x = -.1 - Math.max(0, Math.sin(t * 1.3)) * .25; };
+  return cetacean(st, tex, bump, {
+    key: 'rdolph', finCol: (s, xc, sd) => mixc(BACK, [.18, .2, .24], s * .5),
+    dorsal: { z0: -.18, z1: .32, h: .44, le: s => .42 * s ** 1.35, te: s => -.12 * Math.sin(Math.PI * s * .9) + .0 * s, th: .045 },
+    pec: { z: -.52, cy: -.5, len: .44, chord: .2, dir: [.85, -.48, .3] },
+    fluke: { z: 1.0, span: .5, le: s => .44 * s ** 1.6, te: s => .24 - .05 * Math.sin(Math.PI * s * .85) + .25 * s * s, th: .045, under: null },
+    eye: { z: -.9, cy: .03, r: .032, iris: 0x3a2412 }, blow: -.58, scale: 1.25, bendAmp: .17,
+  });
+}
+/* ---- orca ---- */
+function orcaModel() {
+  const st = [
+    { z: -1.3, w: 0, ht: 0, hb: 0, y: -.06 }, { z: -1.28, w: .1, ht: .08, hb: .08, y: -.06 }, { z: -1.2, w: .2, ht: .17, hb: .17, y: -.05 },
+    { z: -1.02, w: .32, ht: .3, hb: .28, y: -.03 }, { z: -.72, w: .42, ht: .42, hb: .39, y: 0 }, { z: -.32, w: .48, ht: .49, hb: .46, y: .01 },
+    { z: .05, w: .46, ht: .47, hb: .44, y: .01 }, { z: .4, w: .37, ht: .41, hb: .35, y: .02 }, { z: .72, w: .23, ht: .31, hb: .24, y: .03 },
+    { z: .93, w: .12, ht: .2, hb: .14, y: .03 }, { z: 1.06, w: .07, ht: .1, hb: .075, y: .03 }, { z: 1.13, w: .03, ht: .045, hb: .03, y: .03 }, { z: 1.15, w: 0, ht: 0, hb: 0, y: .03 }];
+  const z0 = st[0].z, z1 = st[st.length - 1].z, BLACK = [.025, .027, .032], WHITE = [.96, .96, .95], GREY = [.55, .57, .6];
+  const [tex, bump] = loftTex(TEXN, (cy, side, t) => {
+    const z = z0 + (z1 - z0) * t, n = fbm(t * 4, cy * 2 + side * 5);
+    // white chin and throat, a narrow belly band, then the flank lobe that sweeps up behind the dorsal fin
+    let wc = z < -1.27 ? -2 : z < -.62 ? -.22 - .08 * SS(z, -1.27, -1.1) : z < .0 ? THREE.MathUtils.lerp(-.3, -.82, SS(z, -.62, -.3)) : -.82;
+    const lobe = z > .02 && z < .88 ? Math.pow(Math.sin(Math.PI * (z - .02) / .86), .7) * SS(z, .02, .16) : 0;
+    wc = Math.max(wc, -.82 + 1.0 * lobe - .1 * lobe * lobe);
+    if (z > .88) wc = -2;
+    let w = 1 - SS(cy, wc - .008, wc + .008);
+    // the eye patch: an oval above and behind the eye, tilted up toward the back
+    const ez = (z + .6) / .21, ey = (cy - (.24 + (z + .6) * .3)) / .1; w = Math.max(w, 1 - SS(ez * ez + ey * ey, .94, 1.02));
+    const saddle = SS(cy, .7, .9) * SS(z, -.05, .12) * (1 - SS(z, .4, .58)) * (.75 + .25 * n);
+    let c = mixc(BLACK, GREY, saddle * .9); c = mixc(c, WHITE, w);
+    c = c.map(v => v * (.96 + .08 * n));
+    return [c[0] * 255, c[1] * 255, c[2] * 255, 200 + n * 30];
+  });
+  return cetacean(st, tex, bump, {
+    key: 'rorca', finCol: (s, xc, sd) => BLACK,
+    dorsal: { z0: -.22, z1: .34, h: .82, le: s => .26 * s, te: s => -.3 * s - .02 * Math.sin(Math.PI * s), th: .032 },
+    pec: { z: -.55, cy: -.55, len: .5, chord: .34, round: true, dir: [.8, -.55, .25] },
+    fluke: { z: 1.02, span: .55, le: s => .38 * s ** 1.5, te: s => .26 - .04 * Math.sin(Math.PI * s) + .14 * s * s, th: .05, under: (s, xc) => xc > .12 && xc < .85 && s < .85 ? WHITE : BLACK },
+    eye: { z: -.95, cy: .0, r: .03, iris: 0x2a1a10 }, blow: -.62, scale: 1.18, bendAmp: .14,
+  });
+}
+// shared assembly for dolphin and orca: body + dorsal + flukes bend together, pectoral flippers paddle
+function cetacean(st, tex, bump, o) {
+  const g = new THREE.Group(), z0 = st[0].z, z1 = st[st.length - 1].z, bend = { value: 0 };
+  const skin = bendify(wetSkin({ map: tex, bumpMap: bump, bumpScale: .6 }, o.key), bend, 'y', -.1, z1 + .1);
+  g.add(new THREE.Mesh(loftBody(st, 150, 72), skin));
+  const finM = bendify(wetSkin({ vertexColors: true, side: THREE.DoubleSide }, o.key + 'f'), bend, 'y', -.1, z1 + .1);
+  const d = o.dorsal, parts = [];
+  parts.push(loftFin(28, 28, (s, xc) => { const zl = d.z0 + d.le(s), zt = d.z1 + d.te(s), z = zl + (zt - zl) * xc; return [0, interp(st, THREE.MathUtils.clamp(z, d.z0, d.z1), 'ht') + interp(st, z, 'y') - .05 + s * d.h, z]; },
+    () => [1, 0, 0], s => d.th * (1 - .8 * s) + .004, o.finCol));
+  const f = o.fluke, yf = interp(st, f.z, 'y');
+  [-1, 1].forEach(sd => parts.push(loftFin(26, 28, (s, xc) => { const zl = f.z + f.le(s), zt = f.z + f.te(s); return [sd * (s * f.span + .02), yf + .02 * s, zl + (zt - zl) * xc]; },
+    () => [0, 1, 0], s => f.th * Math.pow(1 - s, .5) + .004, (s, xc, side) => side < 0 && f.under ? f.under(s, xc) : o.finCol(s, xc, side))));
+  g.add(new THREE.Mesh(mergeGeometries(parts), finM));
+  const p = o.pec, pecs = [];
+  [-1, 1].forEach(sd => {
+    const root = surfPt(st, p.z, p.cy, sd), dir = norm3(sd * p.dir[0], p.dir[1], p.dir[2]), ch = [0, 0, 1], nn = cross3(dir, ch);
+    const geo = loftFin(22, 24, (s, xc) => { const c = p.round ? p.chord * Math.sqrt(Math.max(0, 1 - Math.pow(s, 3))) + .02 : p.chord * Math.pow(1 - s, .7) + .025, sw = s * s * .14 - c * .3 - .05;
+      return [dir[0] * s * p.len + ch[0] * (sw + xc * c), dir[1] * s * p.len + ch[1] * (sw + xc * c), dir[2] * s * p.len + ch[2] * (sw + xc * c)]; },
+      () => nn, s => .03 * (1 - .7 * s) + .004, o.finCol);
+    const m = new THREE.Mesh(geo, wetSkin({ vertexColors: true, side: THREE.DoubleSide }, o.key + 'p')); const piv = new THREE.Group(); piv.position.copy(root); piv.add(m); g.add(piv); pecs.push([piv, sd]);
+  });
+  const e = o.eye; [-1, 1].forEach(sd => { const pp = surfPt(st, e.z, e.cy, sd, -.006), eb = eyeBall(e.r, e.iris); eb.position.copy(pp); eb.lookAt(pp.x + sd * 3, pp.y + .3, pp.z - 1); g.add(eb); });
+  const bh = surfPt(st, o.blow, 1, 1), blow = new THREE.Mesh(new THREE.TorusGeometry(.03, .008, 6, 14, Math.PI), new THREE.MeshStandardMaterial({ color: 0x0a0b0d, roughness: .4 }));
+  blow.position.copy(bh); blow.rotation.x = -Math.PI / 2; blow.position.y += .002; g.add(blow);
+  g.scale.setScalar(o.scale);
+  g.userData.anim = (pl, t) => {
+    bend.value = Math.sin(pl.phase) * o.bendAmp;
+    g.rotation.x = Math.sin(pl.phase - 1.2) * .04;
+    pecs.forEach(([pv, sd]) => { pv.rotation.z = sd * Math.sin(pl.phase * .5) * .12; pv.rotation.x = Math.sin(pl.phase * .5 + 1) * .08; });
+  };
+  return g;
+}
+/* ---- great white shark ---- */
+function sharkModel() {
+  const st = [
+    { z: -1.58, w: 0, ht: 0, hb: 0, y: .03 }, { z: -1.53, w: .06, ht: .05, hb: .04, y: .03 }, { z: -1.4, w: .15, ht: .12, hb: .1, y: .02 },
+    { z: -1.18, w: .26, ht: .21, hb: .19, y: .0 }, { z: -.85, w: .38, ht: .31, hb: .27, y: 0 }, { z: -.45, w: .45, ht: .38, hb: .32, y: 0 },
+    { z: -.05, w: .45, ht: .38, hb: .31, y: .01 }, { z: .35, w: .36, ht: .3, hb: .25, y: .02 }, { z: .72, w: .22, ht: .19, hb: .15, y: .03 },
+    { z: 1.0, w: .12, ht: .1, hb: .085, y: .04 }, { z: 1.18, w: .085, ht: .07, hb: .06, y: .05 }, { z: 1.27, w: .05, ht: .05, hb: .04, y: .05 }, { z: 1.3, w: 0, ht: 0, hb: 0, y: .05 }];
+  const z0 = st[0].z, z1 = st[st.length - 1].z, BACK = [.34, .38, .42], DARK = [.2, .23, .27], WHITE = [.93, .93, .92];
+  const [tex, bump] = loftTex(TEXN, (cy, side, t) => {
+    const z = z0 + (z1 - z0) * t, n = fbm(t * 5, cy * 2 + side * 7), n2 = vnoise(t * 2, side * 3, 9);
+    const line = -.08 + .1 * Math.sin(z * 2.2 + .4) + (n2 - .5) * .18 + .1 * SS(-z, 1.0, 1.45);   // irregular countershading edge
+    let c = mixc(WHITE, BACK, SS(cy, line - .012, line + .012));
+    c = mixc(c, DARK, SS(cy, .35, .9) * .55);
+    c = c.map(v => v * (.92 + .14 * n));
+    let b = 190 + n * 40;
+    for (let i = 0; i < 5; i++) {   // five gill slits
+      const gz = -.92 + i * .075, dz = Math.abs(z - gz + (cy + .1) * .05);
+      if (dz < .009 && cy > -.45 && cy < .22) { c = mixc(c, [.12, .13, .15], .8); b -= 120; } else if (dz < .02 && cy > -.45 && cy < .22) b += 25;
+    }
+    const mz = -1.32 + .16 * Math.pow((1 + cy) / .58, 2);   // mouth crescent under the snout
+    if (cy < -.42 && Math.abs(z - mz) < .012) { c = [.12, .06, .07]; b = 40; }
+    if (z < -1.3 && cy < .3 && nz(t * 3, cy, 60) > .93) c = mixc(c, [.15, .15, .17], .6);   // sensory pores
+    return [c[0] * 255, c[1] * 255, c[2] * 255, b];
+  });
+  const g = new THREE.Group(), bend = { value: 0 };
+  const skin = bendify(wetSkin({ map: tex, bumpMap: bump, bumpScale: 1.2, roughness: .55, clearcoat: .35 }, 'rshark'), bend, 'x', -.3, z1 + .3);
+  g.add(new THREE.Mesh(loftBody(st, 150, 72), skin));
+  const finCol = (s, xc, sd) => mixc(sd > 0 ? BACK : mixc(BACK, WHITE, .2), DARK, SS(s, .55, 1) * .8);
+  const top = z => interp(st, z, 'ht') + interp(st, z, 'y'), bot = z => interp(st, z, 'y') - interp(st, z, 'hb'), parts = [];
+  const vfin = (za, zb, h, le, te, th, up) => loftFin(26, 26, (s, xc) => { const zl = za + le(s), zt = zb + te(s), z = zl + (zt - zl) * xc; const zc = THREE.MathUtils.clamp(z, za, zb); return [0, up ? top(zc) - .04 + s * h : bot(zc) + .04 - s * h, z]; },
+    () => [1, 0, 0], s => th * (1 - .85 * s) + .003, finCol);
+  parts.push(vfin(-.42, .1, .62, s => .4 * s ** 1.15, s => -.12 * s - .05 * Math.sin(Math.PI * s), .055, true));   // first dorsal
+  parts.push(vfin(.78, .9, .09, s => .06 * s, s => -.02 * s, .02, true));   // second dorsal
+  parts.push(vfin(.8, .9, .08, s => .05 * s, s => -.02 * s, .02, false));   // anal fin
+  const yt = interp(st, 1.22, 'y');   // crescent tail, upper lobe longer
+  parts.push(loftFin(28, 26, (s, xc) => { const zl = 1.12 + .5 * s ** 1.25, zt = 1.36 + .32 * s ** 1.6 - .06 * Math.sin(Math.PI * s); return [0, yt + s * .72, zl + (zt - zl) * xc]; }, () => [1, 0, 0], s => .045 * (1 - .85 * s) + .003, finCol));
+  parts.push(loftFin(24, 26, (s, xc) => { const zl = 1.14 + .34 * s ** 1.25, zt = 1.36 + .18 * s ** 1.5 - .05 * Math.sin(Math.PI * s); return [0, yt - s * .5, zl + (zt - zl) * xc]; }, () => [1, 0, 0], s => .04 * (1 - .85 * s) + .003, finCol));
+  [-1, 1].forEach(sd => parts.push(loftFin(14, 20, (s, xc) => { const zl = .45 + .14 * s, zt = .62 + .02 * s; return [sd * (interp(st, .5, 'w') * .7 + s * .2), bot(.5) + .06 - s * .1, zl + (zt - zl) * xc]; },
+    () => norm3(0, 1, -.2), s => .02 * (1 - .8 * s) + .003, finCol)));   // pelvic fins
+  const finM = bendify(wetSkin({ vertexColors: true, side: THREE.DoubleSide, roughness: .55, clearcoat: .3 }, 'rsharkf'), bend, 'x', -.3, z1 + .3);
+  g.add(new THREE.Mesh(mergeGeometries(parts), finM));
+  const pecs = [];
+  [-1, 1].forEach(sd => {   // long sickle pectoral fins, white below with black tips
+    const root = surfPt(st, -.5, -.45, sd), dir = norm3(sd * .82, -.4, .42), ch = [0, 0, 1], nn = cross3(dir, ch);
+    const geo = loftFin(24, 24, (s, xc) => { const c = .3 * Math.pow(1 - s, .8) + .03, sw = s * s * .3 - .1; return [dir[0] * s * .78 + ch[0] * (sw + xc * c), dir[1] * s * .78 + ch[1] * (sw + xc * c), dir[2] * s * .78 + ch[2] * (sw + xc * c)]; },
+      () => nn, s => .035 * (1 - .8 * s) + .003, (s, xc, side) => (side * sd > 0 ? mixc(WHITE, [.05, .05, .06], SS(s, .78, .9)) : mixc(BACK, DARK, SS(s, .6, 1) * .7)));
+    const m = new THREE.Mesh(geo, wetSkin({ vertexColors: true, side: THREE.DoubleSide, roughness: .55, clearcoat: .3 }, 'rsharkp')); const piv = new THREE.Group(); piv.position.copy(root); piv.add(m); g.add(piv); pecs.push([piv, sd]);
+  });
+  [-1, 1].forEach(sd => { const pp = surfPt(st, -1.22, .12, sd, -.004), eb = eyeBall(.034, 0x0a0a0d); eb.position.copy(pp); eb.lookAt(pp.x + sd * 3, pp.y, pp.z - .4); g.add(eb); });
+  const tooth = new THREE.ConeGeometry(.012, .045, 4), tm = new THREE.MeshStandardMaterial({ color: 0xfffbea, roughness: .3 });
+  for (let i = 0; i <= 10; i++) { const cy = -.43 - .57 * Math.sin(i / 10 * Math.PI), sd = i < 5 ? -1 : 1, mz = -1.32 + .16 * Math.pow((1 + cy) / .58, 2), p = surfPt(st, mz + .006, cy, sd, -.012);
+    if (i === 5) continue; const tt = new THREE.Mesh(tooth, tm); tt.position.copy(p); tt.position.y -= .012; tt.rotation.x = Math.PI; g.add(tt); }
+  g.scale.setScalar(1.05);
+  g.userData.anim = (pl, t) => { bend.value = Math.sin(pl.phase * .8) * .2; g.rotation.y = -Math.sin(pl.phase * .8 - 1) * .05; pecs.forEach(([pv, sd]) => { pv.rotation.z = sd * Math.sin(t * 1.3) * .05; }); };
+  return g;
+}
+/* ---- manta ray ---- */
+function mantaModel() {
+  const g = new THREE.Group(), BLACK = [.015, .017, .024], WHITE = [.92, .93, .93];
+  // a texture painted over the top view; the wing mesh maps x/z onto it
+  const SPAN = 2.5, ZA = -1.0, ZB = 1.0;
+  const [topTex, topBump] = pixelTex(TEXN, (u, v) => {
+    const x = u * SPAN, z = v * (ZB - ZA) / 2 + (ZA + ZB) / 2, ax = Math.abs(x), n = fbm(u + 3, v);
+    let c = BLACK;
+    const k = (ax - .55) / .75, sh = (z + .42 - (ax - .3) * .55) / (.26 - .1 * Math.max(0, k));   // white shoulder chevrons, slanting back
+    const patch = 1 - SS(k * k + sh * sh, .85, 1.0); c = mixc(c, mixc(WHITE, [.75, .78, .8], n), patch * SS(ax, .28, .42));
+    c = mixc(c, [.12, .13, .16], SS(ax, 1.9, 2.4) * .5);
+    c = c.map(q => q * (.9 + .2 * n));
+    return [c[0] * 255, c[1] * 255, c[2] * 255, 200 + n * 40];
+  }, true);
+  const SPOTS = Array.from({ length: 14 }, () => [rnd(-.5, .5), rnd(-.4, .7), rnd(.025, .06)]);
+  const [botTex, botBump] = pixelTex(TEXN, (u, v) => {
+    const x = u * SPAN, z = v * (ZB - ZA) / 2 + (ZA + ZB) / 2, ax = Math.abs(x), n = fbm(u + 7, v);
+    let c = mixc(WHITE, [.15, .16, .2], SS(ax, 1.75, 2.35) + SS(z, .55, .9) * .6 * SS(ax, .6, 1.2));
+    for (const [sx, sz, r] of SPOTS) c = mixc(c, [.12, .12, .15], 1 - SS(Math.hypot(x - sx, z - sz), r * .7, r));
+    let b = 210;
+    for (let i = 0; i < 5; i++) { const gz = -.55 + i * .09; if (ax > .32 && ax < .55 && Math.abs(z - gz - (ax - .32) * .2) < .012) { c = mixc(c, [.35, .3, .32], .7); b = 60; } }
+    c = c.map(q => q * (.94 + .1 * n));
+    return [c[0] * 255, c[1] * 255, c[2] * 255, b];
+  }, true);
+  const le = s => -.95 + 1.3 * Math.pow(Math.max(0, s - .1) / .9, 2.1), te = s => .85 - .58 * Math.pow(Math.sqrt(s * s + .0004), .85), th = s => .17 * Math.exp(-((s / .2) ** 2)) + .05 * (1 - s * s) + .008;
+  const wingGeo = up => {   // one surface (top or bottom) of both wings, with airfoil thickness, uv = top-view position
+    const NS = 70, NC = 34, pos = [], uv = [], idx = [];
+    for (let j = 0; j <= 2 * NS; j++) {
+      const sx = (j - NS) / NS, s = Math.abs(sx);
+      for (let k = 0; k <= NC; k++) {
+        const xc = (1 - Math.cos(k / NC * Math.PI)) / 2, zl = le(s), zt = Math.max(zl + .035, te(s)), z = zl + (zt - zl) * xc;
+        const x = sx * SPAN, camber = .04 * (1 - s * s) - .06 * s * s, tk = th(s) * NACA(Math.max(xc, 1e-4)) * (up ? 1 : -.55);
+        pos.push(x, camber + tk, z); uv.push(x / SPAN / 2 + .5, 1 - ((z - (ZA + ZB) / 2) / ((ZB - ZA) / 2) / 2 + .5));
+      }
+    }
+    for (let j = 0; j < 2 * NS; j++) for (let k = 0; k < NC; k++) { const a = j * (NC + 1) + k, b = a + 1, c = a + NC + 1, d = c + 1; up ? idx.push(a, b, c, b, d, c) : idx.push(a, c, b, b, c, d); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); return geo;
+  };
+  const mk = (map, bmp, key) => underwater(new THREE.MeshPhysicalMaterial({ map, bumpMap: bmp, bumpScale: .8, roughness: .62, clearcoat: .2, clearcoatRoughness: .5, side: THREE.DoubleSide }), { flap: .06, key, rim: 1, caustics: .8 });
+  g.add(new THREE.Mesh(wingGeo(true), mk(topTex, topBump, 'rmanta')), new THREE.Mesh(wingGeo(false), mk(botTex, botBump, 'rmantab')));
+  const dark = new THREE.MeshPhysicalMaterial({ color: 0x0c0d11, roughness: .5, clearcoat: .4, side: THREE.DoubleSide });
+  [-1, 1].forEach(sd => {   // cephalic fins: flat paddles rolled into a spiral, pointing forward either side of the mouth
+    const geo = loftFin(20, 20, (s, xc) => { const w = .2 * (1 - .25 * s * s), a = (xc - .5) * w, roll = .5 + s * .5, r = w / roll;
+      return [sd * (.33 + Math.sin(a / r) * r), -.04 - (1 - Math.cos(a / r)) * r * .8 - s * s * .1, -.92 - s * .42]; }, () => [0, 1, 0], s => .014 * (1 - .5 * s), (s, xc, side) => side > 0 ? [.06, .06, .08] : [.55, .55, .58]);
+    g.add(new THREE.Mesh(geo, dark));
+    const eb = eyeBall(.05, 0x1a1208); eb.position.set(sd * .52, .06, -.9); eb.lookAt(sd * 4, .3, -2.4); g.add(eb);
+  });
+  const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(.035, .5, 4, 8).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x050506 })); mouth.position.set(0, -.01, -1.0); mouth.scale.set(1, .8, 1); g.add(mouth);
+  const fin = loftFin(10, 16, (s, xc) => [0, .05 + s * .1, .62 + .1 * s + xc * (.16 - .12 * s)], () => [1, 0, 0], s => .015, () => BLACK); g.add(new THREE.Mesh(fin, dark));
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(.006, .03, 1.6, 6).rotateX(Math.PI / 2).translate(0, .03, 1.55), dark); g.add(tail);
+  g.scale.setScalar(.66);
+  g.userData.anim = (pl, t) => { tail.rotation.y = Math.sin(t * 2) * .08; };
   return g;
 }
 turtleModel.userData.anim = (pl, t) => turtleModel.userData.flippers.forEach(f => {
@@ -752,8 +918,8 @@ turtleModel.userData.anim = (pl, t) => turtleModel.userData.flippers.forEach(f =
 const CHARS = [
   { id: 'turtle', name: 'Schildpad', cost: 0, make: () => turtleModel },
   { id: 'dolphin', name: 'Dolfijn', cost: 500, make: () => dolphinModel(false) },
-  { id: 'manta', name: 'Manta', cost: 1500, make: mantaModel },
-  { id: 'orca', name: 'Orka', cost: 2500, make: () => dolphinModel(true) },
+  { id: 'manta', name: 'Manta', cost: 1500, make: mantaModel, rot: [.95, -2.6, 0] },
+  { id: 'orca', name: 'Orka', cost: 2500, make: orcaModel },
   { id: 'shark', name: 'Haai', cost: 5000, make: sharkModel },
 ];
 const models = {};
@@ -782,7 +948,7 @@ function makeThumbs() {
   const buf = new Uint8Array(168 * 120 * 4), cv = document.createElement('canvas'); cv.width = 168; cv.height = 120; const cx = cv.getContext('2d'), img = cx.createImageData(168, 120);
   const fogWas = scene.fog;
   for (const c of CHARS) {
-    const m = modelOf(c), par = m.parent; ts.add(m); m.position.set(0, 0, 0); m.rotation.set(.35, -2.35, 0);
+    const m = modelOf(c), par = m.parent; ts.add(m); m.position.set(0, 0, 0); m.rotation.set(...(c.rot || [.35, -2.35, 0]));
     const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()).length(), ctr = box.getCenter(new THREE.Vector3());
     cam.position.copy(ctr).add(new THREE.Vector3(0, size * .2, size * .95)); cam.lookAt(ctr);
     renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(ts, cam); renderer.readRenderTargetPixels(rt, 0, 0, 168, 120, buf); renderer.setRenderTarget(null);
