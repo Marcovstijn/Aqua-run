@@ -97,6 +97,11 @@ button.opt{font-size:18px;padding:8px 22px;min-height:44px}
 #banTip:empty{display:none}
 #endPts{font-size:clamp(34px,8vh,72px);font-weight:700;color:var(--gold)}
 body.boss #stars{display:none}
+body:not(.menu) #modeBtn{display:none}
+#devLinks{display:none;gap:18px;align-items:center;font-size:17px;background:rgba(0,30,60,.4);padding:6px 16px;border-radius:14px}
+body.dev #devLinks{display:flex}
+#devLinks a{color:#ffd23f;font-weight:700;text-decoration:underline;padding:6px 4px}
+#devLinks span{opacity:.75}
 #pkBar{display:none;position:absolute;left:50%;top:14px;transform:translateX(-50%);width:min(460px,34vw);text-align:center;font-size:clamp(14px,2.3vh,22px);font-weight:700}
 body.pk #pkBar{display:block}
 body.pk #score .coin{display:none}
@@ -104,7 +109,7 @@ body.pk #score .coin{display:none}
 #pkFill{height:100%;width:100%;background:linear-gradient(90deg,#ffb547,#ffe27a);transition:width .25s}
 #cur{position:absolute;left:50%;top:clamp(60px,10vh,96px);transform:translateX(-50%);font-size:clamp(22px,4.5vh,44px);font-weight:700;color:#bff6ff;animation:curP 1s infinite alternate}
 @keyframes curP{to{opacity:.55}}
-@media(max-height:500px){#camWrap{width:14vw}.keys{display:none}.overlay{gap:8px;padding:12px}h1{font-size:46px}#start>p:not(#status){font-size:15px}#start .ver{position:absolute;left:6px;bottom:4px;font-size:12px}button{min-height:44px;padding:8px 28px}#livesBtn,#bossBtn{font-size:15px}#intro{display:none}button.char img{width:60px}}
+@media(max-height:500px){#camWrap{width:14vw}.keys{display:none}.overlay{gap:8px;padding:12px}h1{font-size:46px}#start>p:not(#status){font-size:15px}#start .ver{position:absolute;left:6px;bottom:4px;font-size:12px}button{min-height:44px;padding:8px 28px}#livesBtn{font-size:15px}#devLinks{font-size:14px;padding:4px 12px}#intro{display:none}button.char img{width:60px}}
 .overlay{overflow-y:auto;justify-content:safe center}
 @media(prefers-reduced-motion:reduce){#prompt,#fx div,#score.pop{animation:none;transition:none}}
 </style>
@@ -125,17 +130,18 @@ body.pk #score .coin{display:none}
 </div>
 <div id="vig"></div><div id="flash"></div>
 <div id="camWrap"><video id="cam" playsinline muted></video><canvas id="skel"></canvas><div id="camMsg" hidden></div></div>
-<div id="tools"><button id="home" type="button">🏠 Home</button><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button><button id="camSw" type="button">Camera wisselen</button></div>
+<div id="tools"><button id="home" type="button">🏠 Home</button><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button><button id="modeBtn" type="button"></button><button id="camSw" type="button">Camera wisselen</button></div>
 
 <div id="start" class="overlay">
   <h1 class="txt">Aqua-run</h1>
-  <p id="intro" class="txt">Zwem door de oceaan, ontwijk rotsen, kwallen en haaien en pak gouden munten: elke 10 munten = een zeester! Kies hoe je speelt:</p>
+  <p id="intro" class="txt">Zwem door de oceaan, ontwijk rotsen, kwallen en haaien en pak gouden munten: elke 10 munten = een zeester! Kies linksboven je modus en druk op Start!</p>
   <p id="status" class="txt">3D-wereld laden…</p>
-  <div class="modes"><button id="goFar" type="button">Ver weg<small>stuur met je hele lichaam</small></button><button id="goNear" type="button">Dichtbij<small>stuur met één hand</small></button></div>
+  <div class="modes"><button id="goPlay" type="button">Start<small id="goSub"></small></button></div>
   <p id="total" class="txt"></p>
   <div id="chars"></div>
-  <div class="modes"><button id="livesBtn" type="button" class="sec opt"></button><button id="bossBtn" type="button" class="sec opt"></button></div>
-  <p class="ver">Versie 20</p>
+  <div class="modes"><button id="livesBtn" type="button" class="sec opt"></button></div>
+  <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a></div>
+  <p class="ver">Versie 21</p>
   <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
 </div>
 <div id="calib" class="overlay" hidden>
@@ -926,7 +932,8 @@ const models = {};
 const modelOf = c => models[c.id] || (models[c.id] = c.make());
 let totalPts = 0; try { totalPts = +localStorage.getItem('aqua-total') || 0; } catch (e) {}
 let charId = 'turtle'; try { charId = localStorage.getItem('aqua-char') || 'turtle'; } catch (e) {}
-let allOpen = false; try { allOpen = localStorage.getItem('aqua-all') === 'on'; } catch (e) {}
+let allOpen = false; try { allOpen = localStorage.getItem('aqua-all') === 'on'; } catch (e) {}   // developer mode
+document.body.classList.toggle('dev', allOpen);
 const unlocked = c => allOpen || totalPts >= c.cost;
 const player = new THREE.Group(); scene.add(player);
 function setChar(id) {
@@ -962,7 +969,7 @@ function makeThumbs() {
 }
 function drawChars() {
   const next = CHARS.find(c => !unlocked(c));
-  $('total').innerHTML = `<i class="coin"></i> Totaal: <b>${totalPts}</b> punten` + (allOpen ? ' · 🔓 alle karakters open' : next ? ` · nog ${next.cost - totalPts} tot de ${next.name}` : ' · alles vrijgespeeld!');
+  $('total').innerHTML = `<i class="coin"></i> Totaal: <b>${totalPts}</b> punten` + (allOpen ? ' · 🛠 developer mode' : next ? ` · nog ${next.cost - totalPts} tot de ${next.name}` : ' · alles vrijgespeeld!');
   $('chars').innerHTML = CHARS.map(c => `<button type="button" class="char${c.id === charId ? ' on' : ''}${unlocked(c) ? '' : ' locked'}" data-id="${c.id}" ${unlocked(c) ? '' : 'aria-disabled="true"'}>
     ${thumbs[c.id] ? `<img src="${thumbs[c.id]}" alt="">` : ''}<b>${c.name}</b><small>${unlocked(c) ? (c.id === charId ? 'gekozen' : 'kies') : '🔒 ' + c.cost}</small></button>`).join('');
 }
@@ -970,15 +977,15 @@ $('chars').onclick = e => { const b = e.target.closest('.char'); if (!b) return;
   if (!unlocked(c)) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; } setChar(c.id); sBlub(); };
 try { makeThumbs(); } catch (e) { console.error(e); }
 setChar(charId);
-// secret: tap the version label 5 times quickly to open (or close again) every character
+// secret: tap the version label 5 times quickly to switch developer mode on (all characters, boss links) or off again
 { let taps = [];
   document.querySelector('#start .ver').addEventListener('click', () => {
     const t = performance.now(); taps = taps.filter(x => t - x < 2000); taps.push(t);
     if (taps.length < 5) return; taps = [];
     allOpen = !allOpen; try { localStorage.setItem('aqua-all', allOpen ? 'on' : 'off'); } catch (e) {}
     if (!allOpen && !unlocked(CHARS.find(c => c.id === charId))) setChar('turtle');
-    drawChars(); audio(); allOpen ? sStar() : sBump();
-    $('total').innerHTML = allOpen ? '🔓 Alle karakters zijn vrijgespeeld!' : '🔒 Karakters weer op slot (alleen wat je met punten hebt verdiend)';
+    document.body.classList.toggle('dev', allOpen); drawChars(); audio(); allOpen ? sStar() : sBump();
+    $('total').innerHTML = allOpen ? '🛠 Developer mode aan: alle karakters open + eindbaas-linkjes' : 'Normale mode: alleen de karakters die je met punten hebt verdiend';
     setTimeout(drawChars, 2500);
   }); }
 
@@ -1780,7 +1787,7 @@ async function initPose() {
     const hopts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: d }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .35, minHandPresenceConfidence: .35, minTrackingConfidence: .35 });
     const order = mobile ? ['CPU', 'GPU'] : ['GPU', 'CPU'];
     for (const d of order) { if (handLm) break; try { handLm = await HandLandmarker.createFromOptions(fs, hopts(d)); } catch (e) { console.error(e); } }
-    $('status').textContent = 'Klaar! Kies hoe je speelt.';
+    $('status').textContent = 'Klaar! Druk op Start.';
   } catch (e) { console.error(e); $('status').textContent = 'Bewegingsherkenning kon niet laden. Testen met het toetsenbord kan wel.'; }
 }
 
@@ -1977,12 +1984,8 @@ function loseLife() {
 }
 function drawLivesBtn() { $('livesBtn').textContent = livesOn ? 'Levens: aan (3 ❤)' : 'Levens: uit (oneindig)'; }
 drawLivesBtn();
-const BOSS_MODES = [false, 'okto', 'prikkie', 'both'];
-let bossOnly = false; try { const v = localStorage.getItem('aqua-boss'); bossOnly = v === 'on' ? 'okto' : BOSS_MODES.includes(v) ? v : false; } catch (e) {}
+let bossOnly = false;   // set by the developer links: 'okto' or 'prikkie'
 const BOSS_IDX = LEVELS.findIndex(l => l.boss === 'okto'), PK_IDX = LEVELS.findIndex(l => l.boss === 'prikkie');
-function drawBossBtn() { $('bossBtn').textContent = bossOnly ? '☑ Alleen eindbaas: ' + { okto: 'Okto', prikkie: 'Prikkie', both: 'allebei' }[bossOnly] : '☐ Alleen eindbaas'; }
-drawBossBtn();
-$('bossBtn').onclick = () => { bossOnly = BOSS_MODES[(BOSS_MODES.indexOf(bossOnly) + 1) % BOSS_MODES.length]; try { localStorage.setItem('aqua-boss', bossOnly || 'off'); } catch (e) {} drawBossBtn(); };
 $('livesBtn').onclick = () => { livesOn = !livesOn; try { localStorage.setItem('aqua-lives', livesOn ? 'on' : 'off'); } catch (e) {} drawLivesBtn(); };
 
 // 3D pickups: gold coins (1), purple gems (5), hearts (+1 life)
@@ -2176,9 +2179,16 @@ addEventListener('pointerdown', e => {
   if (document.body.classList.contains('menu') || e.target.closest('#tools') || e.target.closest('#camWrap')) { clearTimeout(toolsT); if (e.target.closest('#tools')) toolsT = setTimeout(() => document.body.classList.remove('showtools'), 4000); return; }
   document.body.classList.toggle('showtools'); clearTimeout(toolsT); toolsT = setTimeout(() => document.body.classList.remove('showtools'), 4000);
 });
-const go = m => { setCamMode(m); ambience(); startMusic(); phoneMode(); beginCalib(); };
-$('goFar').onclick = () => go('far');
-$('goNear').onclick = () => go('near');
+const go = boss => { bossOnly = boss || false; setCamMode(camMode); ambience(); startMusic(); phoneMode(); beginCalib(); };
+$('goPlay').onclick = () => go(false);
+$('boss1').onclick = e => { e.preventDefault(); go('okto'); };
+$('boss2').onclick = e => { e.preventDefault(); go('prikkie'); };
+function drawModeBtn() {
+  $('modeBtn').textContent = camMode === 'near' ? 'Modus: Dichtbij ✋' : 'Modus: Ver weg 🧍';
+  $('goSub').textContent = camMode === 'near' ? 'Dichtbij · stuur met één hand' : 'Ver weg · stuur met je hele lichaam';
+}
+$('modeBtn').onclick = () => { setCamMode(camMode === 'near' ? 'far' : 'near'); drawModeBtn(); audio(); sBlub(); };
+drawModeBtn();
 function goHome() {
   mode = 'start'; ['end', 'calib', 'banner'].forEach(id => $(id).hidden = true); $('hud').hidden = true; $('prompt').classList.remove('on');
   obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; }); bossReset(); pkReset(); $('cur').hidden = true;
