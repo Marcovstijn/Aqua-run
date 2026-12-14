@@ -35,6 +35,9 @@ canvas.gl{position:fixed;inset:0;width:100vw!important;height:100vh!important;di
 #cam{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.8}
 #skel{position:absolute;inset:0;width:100%;height:100%}
 #tools{position:fixed;left:16px;bottom:16px;display:flex;gap:8px;flex-wrap:wrap;max-width:46vw}
+#tools,#camWrap{z-index:5}
+body:not(.playing) #tools{bottom:auto;top:16px;flex-direction:column;align-items:flex-start}
+body:not(.playing) #tools button{font-size:13px;padding:6px 12px;min-height:36px}
 body.playing #tools{display:none;bottom:16px;top:auto;max-width:60vw}
 body.playing.showtools #tools{display:flex}
 body.playing #tools button{font-size:13px;padding:6px 12px;min-height:36px}
@@ -75,12 +78,26 @@ button.sec{background:rgba(255,255,255,.2);color:#fff;box-shadow:none}
 .st.full{animation:pop .5s}
 .coin{display:inline-block;width:1em;height:1em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6c0 0 15%,#ffd23f 40%,#d18a00 100%);box-shadow:0 0 14px #ffd23f88,inset 0 0 0 .08em #a86a00}
 #banPrev{color:var(--gold)}
+#total{font-size:clamp(15px,2.6vh,22px)}
+#chars{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+button.char{display:flex;flex-direction:column;align-items:center;gap:0;padding:4px 10px 6px;min-height:0;border-radius:16px;background:rgba(0,40,70,.55);color:#fff;box-shadow:none;border:3px solid transparent;font-size:15px;line-height:1.1}
+button.char img{width:clamp(64px,13vh,110px);height:auto;display:block}
+button.char small{font-size:12px;color:var(--aqua)}
+button.char.on{border-color:var(--gold)}
+button.char.on small{color:var(--gold)}
+button.char.locked{opacity:.75}
+button.char.locked img{filter:grayscale(1) brightness(.35)}
+button.char.locked small{color:#fff}
+button.char.shake{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+#endTotal{font-size:clamp(16px,2.8vh,24px)}
+#endTotal b{color:var(--gold)}
 button.opt{font-size:18px;padding:8px 22px;min-height:44px}
 #banTip{font-size:clamp(15px,2.6vh,24px);background:rgba(0,30,60,.45);padding:8px 18px;border-radius:16px}
 #banTip:empty{display:none}
 #endPts{font-size:clamp(34px,8vh,72px);font-weight:700;color:var(--gold)}
 body.boss #stars{display:none}
-@media(max-height:500px){#camWrap{width:14vw}.keys{display:none}.overlay{gap:8px;padding:12px}h1{font-size:46px}#start>p:not(#status){font-size:15px}#start .ver{display:none}button{min-height:44px;padding:8px 28px}#livesBtn,#bossBtn{font-size:15px}}
+@media(max-height:500px){#camWrap{width:14vw}.keys{display:none}.overlay{gap:8px;padding:12px}h1{font-size:46px}#start>p:not(#status){font-size:15px}#start .ver{display:none}button{min-height:44px;padding:8px 28px}#livesBtn,#bossBtn{font-size:15px}#intro{display:none}button.char img{width:60px}}
 .overlay{overflow-y:auto;justify-content:safe center}
 @media(prefers-reduced-motion:reduce){#prompt,#fx div,#score.pop{animation:none;transition:none}}
 </style>
@@ -99,20 +116,22 @@ body.boss #stars{display:none}
 </div>
 <div id="vig"></div><div id="flash"></div>
 <div id="camWrap"><video id="cam" playsinline muted></video><canvas id="skel"></canvas><div id="camMsg" hidden></div></div>
-<div id="tools"><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button></div>
+<div id="tools"><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button><button id="camSw" type="button">Camera wisselen</button></div>
 
 <div id="start" class="overlay">
   <h1 class="txt">Aqua-run</h1>
-  <p class="txt">Zwem als schildpad door de oceaan, ontwijk rotsen, kwallen en haaien en pak gouden munten: elke 10 munten = een zeester! Kies hoe je speelt:</p>
+  <p id="intro" class="txt">Zwem door de oceaan, ontwijk rotsen, kwallen en haaien en pak gouden munten: elke 10 munten = een zeester! Kies hoe je speelt:</p>
   <p id="status" class="txt">3D-wereld laden…</p>
-  <div class="modes"><button id="goFar" type="button">Ver weg<small>stuur met je hele lichaam · 2 à 3 meter</small></button><button id="goNear" type="button">Dichtbij<small>stuur met één hand</small></button></div>
+  <div class="modes"><button id="goFar" type="button">Ver weg<small>stuur met je hele lichaam</small></button><button id="goNear" type="button">Dichtbij<small>stuur met één hand</small></button></div>
+  <p id="total" class="txt"></p>
+  <div id="chars"></div>
   <div class="modes"><button id="livesBtn" type="button" class="sec opt"></button><button id="bossBtn" type="button" class="sec opt"></button></div>
-  <p class="ver">Versie 14</p>
+  <p class="ver">Versie 15</p>
   <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
 </div>
 <div id="calib" class="overlay" hidden>
   <h2 id="calTitle" class="txt">Ga klaarstaan</h2>
-  <p id="calText" class="txt">Sta 2 à 3 meter van de camera, helemaal in beeld. Sta stil…</p>
+  <p id="calText" class="txt">Ga helemaal in beeld staan, met je voeten zichtbaar. Sta stil…</p>
 </div>
 <div id="banner" class="overlay" hidden>
   <h2 id="banTitle" class="txt">Level 1</h2>
@@ -125,6 +144,7 @@ body.boss #stars{display:none}
   <h1 id="endTitle" class="txt">Goed gezwommen!</h1>
   <p id="endPts" class="txt"></p>
   <p id="endScore" class="txt"></p>
+  <p id="endTotal" class="txt"></p>
   <div class="modes"><button id="again" type="button">Nog een keer</button><button id="menu" type="button" class="sec">Andere stand</button></div>
   <p class="txt" style="font-size:18px">Of steek je hand(en) hoog omhoog om opnieuw te beginnen.</p>
 </div>
@@ -585,10 +605,122 @@ const turtle = (() => {
   });
   const tail = new THREE.Mesh(new THREE.ConeGeometry(.09, .32, 10).rotateX(Math.PI / 2).translate(0, -.02, 1.22), skin);
   g.add(shell, plastron, head, neck, tail);
-  g.scale.setScalar(1.3); g.userData.flippers = flippers; scene.add(g); return g;
+  g.userData.flippers = flippers; return g;
 })();
 const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
 scene.add(blob);
+
+/* ================= playable characters, unlocked with total points ================= */
+const turtleModel = turtle; turtleModel.scale.setScalar(1.3);
+const finGeo = (pts, depth, plane) => {   // plane 'side': shape (z,y) seen from the side; 'flat': shape (x,z) seen from above
+  const sh = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b)));
+  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: depth * .4, bevelSize: depth * .5, bevelSegments: 2, curveSegments: 8 });
+  if (plane === 'side') { g.rotateY(-Math.PI / 2); g.translate(depth / 2, 0, 0); } else { g.rotateX(Math.PI / 2); g.translate(0, depth / 2, 0); }
+  return g;
+};
+function dolphinModel(orca) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const prof = [[0, 0], [.05, .02], [.07, .1], [.085, .28], [.2, .36], [.33, .5], [.42, .75], [.46, 1.05], [.43, 1.4], [.35, 1.75], [.25, 2.05], [.15, 2.3], [.09, 2.5], [.06, 2.62]];
+  const bg = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(orca ? r * 1.12 : r, y)), 40); bg.rotateX(Math.PI / 2);
+  { const q = bg.attributes.position; for (let i = 0; i < q.count; i++) { const z = q.getZ(i), y = q.getY(i); q.setY(i, y * .92 + (z > .25 && z < .8 ? .05 * Math.sin((z - .25) / .55 * Math.PI) : 0)); } }
+  bg.translate(0, 0, -1.25); bg.computeVertexNormals();
+  const skin = orca ? M({ color: 0x14171c, roughness: .22, metalness: .05 }, { belly: 1, key: 'orca', rim: 1 }) : M({ color: 0x6d8fac, roughness: .28, metalness: .05 }, { belly: 1, key: 'dolph', rim: 1 });
+  body.add(new THREE.Mesh(bg, skin));
+  const dorsal = orca ? finGeo([[.75, .3], [1.0, 1.25], [1.12, 1.3], [1.2, .9], [1.45, .3]], .06, 'side') : finGeo([[.85, .33], [1.25, .9], [1.38, .88], [1.36, .62], [1.6, .28]], .05, 'side');
+  dorsal.translate(0, 0, -1.25); body.add(new THREE.Mesh(dorsal, skin));
+  [-1, 1].forEach(sd => {
+    const pg = finGeo([[0, 0], [.42, .22], [.55, .42], [.18, .26]], .035, 'flat'); if (sd < 0) pg.scale(-1, 1, 1);
+    const pec = new THREE.Mesh(pg, skin); pec.position.set(sd * .3, -.22, -.6); pec.rotation.z = sd * -.45; body.add(pec);
+    const e = new THREE.Mesh(new THREE.SphereGeometry(.045, 10, 8), eyeM); e.position.set(sd * .27, .05, -.78); body.add(e);
+    const gl = new THREE.Mesh(new THREE.SphereGeometry(.013, 6, 4), glintM); gl.position.set(sd * .3, .07, -.8); body.add(gl);
+    if (orca) { const patch = new THREE.Mesh(new THREE.SphereGeometry(.13, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: .3 })); patch.scale.set(.35, .55, 1.5); patch.position.set(sd * .36, .12, -.45); patch.rotation.y = sd * -.25; body.add(patch); }
+  });
+  const fl = new THREE.Group(); fl.position.set(0, 0, 1.25); body.add(fl);
+  const fg = finGeo([[0, 0], [.25, .1], [.62, .3], [.6, .42], [.32, .34], [.08, .36], [0, .3], [-.08, .36], [-.32, .34], [-.6, .42], [-.62, .3], [-.25, .1]], .035, 'flat');
+  fl.add(new THREE.Mesh(fg, skin));
+  g.scale.setScalar(orca ? 1.35 : 1.2);
+  g.userData.anim = (pl, t) => { fl.rotation.x = Math.sin(pl.phase) * .5; body.rotation.x = Math.sin(pl.phase - .8) * .06; };
+  return g;
+}
+function mantaModel() {
+  const sh = new THREE.Shape(); sh.moveTo(0, 1.1); sh.quadraticCurveTo(1.2, .6, 2.6, -.2); sh.quadraticCurveTo(1.2, -.3, .3, -1.0); sh.lineTo(-.3, -1.0); sh.quadraticCurveTo(-1.2, -.3, -2.6, -.2); sh.quadraticCurveTo(-1.2, .6, 0, 1.1);
+  const geo = new THREE.ShapeGeometry(sh, 20); geo.rotateX(-Math.PI / 2);
+  const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.max(0, .35 - Math.abs(p.getX(i)) * .15) * (1 - Math.abs(p.getZ(i)) * .25));
+  geo.computeVertexNormals();
+  const g = new THREE.Group(), top = M({ color: 0x24375a, roughness: .45, side: THREE.DoubleSide }, { flap: .14, key: 'pmanta', rim: 1.2 });
+  g.add(new THREE.Mesh(geo, top));
+  const under = geo.clone(); under.scale(.97, -.25, .97); g.add(new THREE.Mesh(under, M({ color: 0xe9eef2, roughness: .5, side: THREE.DoubleSide }, { flap: .14, key: 'pmanta2', caustics: 0 })));
+  [-1, 1].forEach(sd => { const c = new THREE.Mesh(new THREE.ConeGeometry(.12, .55, 10).rotateX(-Math.PI / 2), top); c.position.set(sd * .32, .12, -1.15); c.rotation.y = sd * .2; g.add(c);
+    const e = new THREE.Mesh(new THREE.SphereGeometry(.06, 10, 8), eyeM); e.position.set(sd * .38, .2, -.8); g.add(e); });
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(.015, .05, 2.2, 6).rotateX(Math.PI / 2).translate(0, .08, 2.0), top));
+  g.scale.setScalar(.62);
+  g.userData.anim = () => {};
+  return g;
+}
+function sharkModel() {
+  const g = makeShark(true); g.scale.setScalar(.72); g.userData.jaw.rotation.x = -.12;
+  const jaw = g.userData.jaw; g.userData.anim = (pl, t) => { jaw.rotation.x = -.1 - Math.max(0, Math.sin(t * 1.3)) * .25; };
+  return g;
+}
+turtleModel.userData.anim = (pl, t) => turtleModel.userData.flippers.forEach(f => {
+  const { s, front } = f.userData;
+  if (front) { f.rotation.z = -s * (Math.sin(pl.phase) * .6 + .1); f.rotation.x = Math.cos(pl.phase) * .35; f.rotation.y = s * Math.sin(pl.phase) * .15; }
+  else { f.rotation.z = -s * Math.sin(pl.phase * .5) * .18; f.rotation.y = s * (.2 + Math.sin(t * 1.3) * .1); }
+});
+const CHARS = [
+  { id: 'turtle', name: 'Schildpad', cost: 0, make: () => turtleModel },
+  { id: 'dolphin', name: 'Dolfijn', cost: 500, make: () => dolphinModel(false) },
+  { id: 'manta', name: 'Manta', cost: 1500, make: mantaModel },
+  { id: 'orca', name: 'Orka', cost: 2500, make: () => dolphinModel(true) },
+  { id: 'shark', name: 'Haai', cost: 5000, make: sharkModel },
+];
+const models = {};
+const modelOf = c => models[c.id] || (models[c.id] = c.make());
+let totalPts = 0; try { totalPts = +localStorage.getItem('aqua-total') || 0; } catch (e) {}
+let charId = 'turtle'; try { charId = localStorage.getItem('aqua-char') || 'turtle'; } catch (e) {}
+const unlocked = c => totalPts >= c.cost;
+const player = new THREE.Group(); scene.add(player);
+function setChar(id) {
+  const c = CHARS.find(q => q.id === id && unlocked(q)) || CHARS[0]; charId = c.id;
+  try { localStorage.setItem('aqua-char', charId); } catch (e) {}
+  player.clear(); player.add(modelOf(c)); drawChars();
+}
+function addTotal(v) {
+  const before = CHARS.filter(unlocked).length; totalPts += v;
+  try { localStorage.setItem('aqua-total', String(totalPts)); } catch (e) {}
+  const now = CHARS.filter(unlocked);
+  if (now.length > before) { const c = now.at(-1); newUnlocks.push(c.name); fxText(`${c.name} vrijgespeeld!`, '#ffd45c'); sStar(); }
+}
+let newUnlocks = [];
+// little portraits of each animal, rendered once with the real 3D models
+const thumbs = {};
+function makeThumbs() {
+  const ts = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1.4, .1, 50), rt = new THREE.WebGLRenderTarget(168, 120);
+  ts.add(new THREE.HemisphereLight(0xcff8ff, 0x0b3550, 2.2)); const dl = new THREE.DirectionalLight(0xffffff, 2.4); dl.position.set(-3, 5, 4); ts.add(dl);
+  const buf = new Uint8Array(168 * 120 * 4), cv = document.createElement('canvas'); cv.width = 168; cv.height = 120; const cx = cv.getContext('2d'), img = cx.createImageData(168, 120);
+  const fogWas = scene.fog;
+  for (const c of CHARS) {
+    const m = modelOf(c), par = m.parent; ts.add(m); m.position.set(0, 0, 0); m.rotation.set(.35, -2.35, 0);
+    const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()).length(), ctr = box.getCenter(new THREE.Vector3());
+    cam.position.copy(ctr).add(new THREE.Vector3(0, size * .2, size * .95)); cam.lookAt(ctr);
+    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(ts, cam); renderer.readRenderTargetPixels(rt, 0, 0, 168, 120, buf); renderer.setRenderTarget(null);
+    for (let y = 0; y < 120; y++) for (let x = 0; x < 168; x++) { const s = ((119 - y) * 168 + x) * 4, d = (y * 168 + x) * 4;
+      for (let k = 0; k < 3; k++) img.data[d + k] = 255 * Math.pow(buf[s + k] / 255, 1 / 2.2); img.data[d + 3] = buf[s + 3]; }
+    cx.putImageData(img, 0, 0); thumbs[c.id] = cv.toDataURL();
+    ts.remove(m); m.rotation.set(0, 0, 0); if (par) par.add(m);
+  }
+  renderer.setClearColor(0x000000, 1); scene.fog = fogWas; rt.dispose();
+}
+function drawChars() {
+  const next = CHARS.find(c => !unlocked(c));
+  $('total').innerHTML = `<i class="coin"></i> Totaal: <b>${totalPts}</b> punten` + (next ? ` · nog ${next.cost - totalPts} tot de ${next.name}` : ' · alles vrijgespeeld!');
+  $('chars').innerHTML = CHARS.map(c => `<button type="button" class="char${c.id === charId ? ' on' : ''}${unlocked(c) ? '' : ' locked'}" data-id="${c.id}" ${unlocked(c) ? '' : 'aria-disabled="true"'}>
+    ${thumbs[c.id] ? `<img src="${thumbs[c.id]}" alt="">` : ''}<b>${c.name}</b><small>${unlocked(c) ? (c.id === charId ? 'gekozen' : 'kies') : '🔒 ' + c.cost}</small></button>`).join('');
+}
+$('chars').onclick = e => { const b = e.target.closest('.char'); if (!b) return; const c = CHARS.find(q => q.id === b.dataset.id);
+  if (!unlocked(c)) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; } setChar(c.id); sBlub(); };
+try { makeThumbs(); } catch (e) { console.error(e); }
+setChar(charId);
 
 /* sparkle burst for successes */
 const SPK = 70, spGeo = new THREE.BufferGeometry(), spPos = new Float32Array(SPK * 3), spVel = [];
@@ -844,7 +976,7 @@ function updateBoss(dt, t, playing) {
   if (bs_.state === 'off') return;
   const u = okto.userData; bs_.t += dt;
   u.tents.forEach(q => { q.uWave.value += (.5 - q.uWave.value) * Math.min(1, dt * 1.5); });
-  u.pupils.forEach(pg => pg.lookAt(turtle.position.x, turtle.position.y, 8));
+  u.pupils.forEach(pg => pg.lookAt(player.position.x, player.position.y, 8));
   const puff = bs_.state === 'fight' && bs_.next < .5 ? (1 - bs_.next / .5) : 0;   // swells up just before it attacks
   u.mantle.scale.set(1 + puff * .07, 1 + puff * .09, 1 + puff * .07);
   okto.rotation.y = Math.sin(t * .5) * .12;
@@ -880,9 +1012,9 @@ function updateBoss(dt, t, playing) {
     if (!v.done && v.parts.every(p => p.done)) {
       v.done = true;
       if (!v.hit && playing && bs_.state === 'fight') {
-        bs_.dodged++; sOk(); burst(turtle.position); fxText(bs_.dodged >= BOSS_N ? 'Okto verslagen!' : `Ontweken! ${bs_.dodged}/${BOSS_N}`, '#5cf2a0'); updateScore();
+        bs_.dodged++; sOk(); burst(player.position); fxText(bs_.dodged >= BOSS_N ? 'Okto verslagen!' : `Ontweken! ${bs_.dodged}/${BOSS_N}`, '#5cf2a0'); updateScore();
         if (bs_.dodged === 5 && livesOn && lives < 3) put('heart', pick([-1, 1]) * LX, pick([.75, 3.5]), -40);
-        if (bs_.dodged >= BOSS_N) { bs_.state = 'beaten'; bs_.t = 0; coins += 10; [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => setTimeout(() => beep([f], .15, 'triangle', .2), i * 120)); }
+        if (bs_.dodged >= BOSS_N) { bs_.state = 'beaten'; bs_.t = 0; coins += 10; addTotal(10); [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => setTimeout(() => beep([f], .15, 'triangle', .2), i * 120)); }
       }
     }
   }
@@ -1083,10 +1215,38 @@ const L = { nose: 0, lSh: 11, rSh: 12, lWr: 15, rWr: 16, lHip: 23, rHip: 24, lKn
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 
 function camMsg(txt) { const m = $('camMsg'); m.textContent = txt || ''; m.hidden = !txt; }
+let camDev = ''; try { camDev = localStorage.getItem('aqua-camdev') || ''; } catch (e) {}
 async function startCamera() {
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 720 } }, audio: false });
+  if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
+  const size = { width: { ideal: 1280 }, height: { ideal: 960 } };   // 4:3 = the full sensor, no cropping
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: Object.assign(camDev ? { deviceId: { exact: camDev } } : { facingMode: 'user' }, size), audio: false }); }
+  catch (e) { if (!camDev) throw e; camDev = ''; stream = await navigator.mediaDevices.getUserMedia({ video: Object.assign({ facingMode: 'user' }, size), audio: false }); }
+  const tr = stream.getVideoTracks()[0];
+  try { const cap = tr.getCapabilities ? tr.getCapabilities() : {}, cur = (tr.getSettings() || {}).zoom;   // zoom out as far as this camera allows
+    if (cap.zoom && cur && cap.zoom.min < cur) await tr.applyConstraints({ advanced: [{ zoom: cap.zoom.min }] }); } catch (e) {}
   video.srcObject = stream; await video.play(); camMsg('');
-  stream.getVideoTracks()[0].addEventListener('ended', () => camMsg('Camera gestopt. Tik hier om opnieuw te starten.'));
+  try { const cap = tr.getCapabilities ? tr.getCapabilities() : {}, st = tr.getSettings();   // tell the player what this camera can do
+    const info = `Beeld ${st.width}×${st.height}` + (cap.zoom ? ` · zoom ${(+st.zoom || 1).toFixed(1)} (kan ${cap.zoom.min}–${cap.zoom.max})` : ' · zoom niet instelbaar');
+    camMsg(info); setTimeout(() => { if ($('camMsg').textContent === info) camMsg(''); }, 5000); } catch (e) {}
+  tr.addEventListener('ended', () => camMsg('Camera gestopt. Tik hier om opnieuw te starten.'));
+}
+let camBusy = false;
+async function nextCamera() {
+  if (camBusy) return; camBusy = true;
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    if (devs.length < 2) { camMsg('Er is maar één camera gevonden.'); setTimeout(() => camMsg(''), 2500); return; }
+    const cur = video.srcObject && video.srcObject.getVideoTracks()[0].getSettings().deviceId;
+    const i = devs.findIndex(d => d.deviceId === cur), n = (i + 1) % devs.length;
+    camDev = devs[n].deviceId; try { localStorage.setItem('aqua-camdev', camDev); } catch (e) {}
+    await startCamera();
+    const lab = `Camera ${n + 1} van ${devs.length}` + (devs[n].label ? `: ${devs[n].label}` : '');
+    camMsg(lab); setTimeout(() => { if ($('camMsg').textContent === lab) camMsg(''); }, 2500);
+    base.ok = false;   // other camera = other picture: measure the middle again
+    if (mode === 'play' && camMode === 'far') beginCalib();
+  } catch (e) { camMsg('Wisselen lukt niet. Tik hier om opnieuw te starten.'); }
+  finally { camBusy = false; }
 }
 // no picture after a few seconds: probably another tab or app is using the camera
 setInterval(() => {
@@ -1144,10 +1304,11 @@ function readPose() {
   const h = base.h;
   const hipLift = (base.hipY - hipY) / h, shDrop = (shY - base.shY) / h;
   const wrY = Math.min(lm[L.lWr].visibility > .4 ? lm[L.lWr].y : 9, lm[L.rWr].visibility > .4 ? lm[L.rWr].y : 9);
-  const hands = THREE.MathUtils.clamp(((shY - wrY) / h - .05) / .3, 0, 1);          // wrist above the shoulders
+  const elY = Math.min(lm[13].visibility > .4 ? lm[13].y : 9, lm[14].visibility > .4 ? lm[14].y : 9);
+  const hands = Math.max(THREE.MathUtils.clamp(((shY - wrY) / h - .05) / .3, 0, 1), THREE.MathUtils.clamp(((shY - elY) / h - .02) / .12, 0, 1));   // wrist or elbow above the shoulders (hands may leave the picture)
   const jump = THREE.MathUtils.clamp((hipLift - .05) / .12, 0, 1);
   const up = Math.max(hands, jump), down = THREE.MathUtils.clamp((shDrop - .07) / .2, 0, 1);
-  const tx = THREE.MathUtils.clamp((hipX - base.hipX) / (base.sw * 2), -1, 1), ty = up > down ? up : -down;
+  const tx = THREE.MathUtils.clamp((hipX - base.hipX) / (base.sw * 1.6), -1, 1), ty = up > down ? up : -down;
   if (!inp.steer) inp.steer = { x: tx, y: ty };
   inp.steer.x += (tx - inp.steer.x) * .35; inp.steer.y += (ty - inp.steer.y) * .35;
   inp.jumping = inp.steer.y > .55; inp.ducking = inp.steer.y < -.55; inp.lane = Math.abs(inp.steer.x) > .45 ? Math.sign(inp.steer.x) : 0;
@@ -1264,6 +1425,10 @@ function finish(over) {
   $('endPts').innerHTML = `<i class="coin"></i> ${coins} ${coins === 1 ? 'punt' : 'punten'}`;
   $('endScore').innerHTML = `${st} van de ${LEVELS.filter(l => !l.boss).length * 5} zeesterren${bossBeaten ? ' · Okto verslagen! 🐙' : ''}<br>` +
     lvlStars.map(o => `${o.l}: ${'★'.repeat(o.n)}${'☆'.repeat(5 - o.n)}`).join(' &nbsp; ');
+  const nx = CHARS.find(c => !unlocked(c));
+  $('endTotal').innerHTML = (newUnlocks.length ? `🎉 Nieuw vrijgespeeld: <b>${newUnlocks.join(' en ')}</b>! Kies hem op het startscherm.<br>` : '') +
+    `Totaal: <b>${totalPts}</b> punten` + (nx ? ` · nog ${nx.cost - totalPts} tot de ${nx.name}` : '');
+  newUnlocks = []; drawChars();
   if (bossOnly) { $('endTitle').textContent = bossBeaten ? 'Okto verslagen! 🐙' : 'Game over!'; $('endScore').textContent = `${bs_.dodged} van de ${BOSS_N} aanvallen ontweken`; }
   $('end').hidden = false;
   over ? [392, 330, 262, 196].forEach((f, i) => setTimeout(() => beep([f], .22, 'triangle', .18), i * 220)) : beep([523, 659, 784, 1046, 1318], .12, 'triangle', .2);
@@ -1360,7 +1525,7 @@ function updateItems(dt, speed, t, playing) {
     if (playing && Math.abs(m.position.z) < .9 && Math.hypot(pl.x - m.position.x, pl.y - m.position.y) < 1.25) {
       it.got = true; it.gt = 0;
       if (it.kind === 'heart') { if (lives < 3) { lives++; drawHearts(lives - 1); } sHeart(); fxText('+1 ❤', '#ff4d6d'); burst(m.position); }
-      else { const v = it.kind === 'gem' ? 5 : 1; coins += v; lvlCoins += v; combo++; comboT = t; sCoin(combo, v > 1); if (v > 1) { fxText('+5', '#c77dff'); burst(m.position); } updateScore();
+      else { const v = it.kind === 'gem' ? 5 : 1; coins += v; lvlCoins += v; addTotal(v); combo++; comboT = t; sCoin(combo, v > 1); if (v > 1) { fxText('+5', '#c77dff'); burst(m.position); } updateScore();
         $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop'); }
     } else if (m.position.z > 8) { it.on = false; m.visible = false; }
   }
@@ -1374,7 +1539,7 @@ function update(dt, t) {
     if (base.ok) { $('calTitle').textContent = 'Klaar!'; $('calText').textContent = 'Zwem maar weg!'; mode = 'calibDone'; setTimeout(() => { if (mode === 'calibDone') startGame(); }, 900); }
     else $('calText').textContent = camMode === 'near'
       ? (inp.present ? 'Kijk recht in de camera en zit even stil… Daarna stuur je met je hand.' : 'Ik zie nog niemand. Zorg dat je hoofd en schouders in beeld zijn.')
-      : (inp.present ? 'Sta stil, helemaal in beeld, met je voeten zichtbaar…' : 'Ik zie nog niemand. Ga 2 à 3 meter voor de camera staan.');
+      : (inp.present ? 'Sta stil, helemaal in beeld, met je voeten zichtbaar…' : 'Ik zie nog niemand. Ga verder weg staan, of tik op Camera wisselen voor een bredere camera.');
   }
   if (mode === 'end' && inp.handsUpT > 1) { inp.handsUpT = 0; restart(); }
 
@@ -1412,7 +1577,7 @@ function update(dt, t) {
         ? (o.type === 'up' ? pl.y > 2.9 : o.type === 'down' ? pl.y < 1.05 : o.type === 'shark' ? sharkMiss(o) : Math.abs(pl.x) > 1.5)
         : o.type === 'shark' ? sharkMiss(o) : o.type === 'up' ? t - inp.jumpT < .9 : o.type === 'down' ? (inp.ducking || t - inp.duckT < .6) : (inp.lane !== 0 || t - inp.dodgeT < .35);
       o.res = pass;
-      if (pass) { ok++; sOk(); burst(turtle.position); fxText(o.type === 'shark' ? 'Ontsnapt!' : pick(['Super!', 'Top!', 'Wauw!', 'Goed zo!']), '#5cf2a0'); flash('rgba(255,220,120,.35)'); $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop'); }
+      if (pass) { ok++; sOk(); burst(player.position); fxText(o.type === 'shark' ? 'Ontsnapt!' : pick(['Super!', 'Top!', 'Wauw!', 'Goed zo!']), '#5cf2a0'); flash('rgba(255,220,120,.35)'); $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop'); }
       else { (o.type === 'down' ? sZap : o.type === 'shark' ? sChomp : sBump)(); stumble = .7; fxText(o.type === 'shark' ? 'Hap!' : 'Oeps!', '#ff6b7a'); flash('rgba(255,80,110,.45)'); loseLife(); }
     }
   }
@@ -1439,13 +1604,10 @@ function update(dt, t) {
   const ny = pl.y + (ty - pl.y) * Math.min(1, dt * 6), nx = pl.x + (tx - pl.x) * Math.min(1, dt * 6);
   pl.vy = (ny - pl.y) / Math.max(dt, 1e-3); pl.vx = (nx - pl.x) / Math.max(dt, 1e-3); pl.y = ny; pl.x = nx;
   if (stumble > 0) stumble -= dt;
-  turtle.position.set(pl.x + (stumble > 0 ? Math.sin(stumble * 40) * .15 : 0), pl.y + Math.sin(t * 2) * .06, 0);
-  turtle.rotation.set(-THREE.MathUtils.clamp(pl.vy * .09, -.5, .5) + (stumble > 0 ? Math.sin(stumble * 25) * .2 : 0), 0, -THREE.MathUtils.clamp(pl.vx * .08, -.5, .5));
-  turtle.userData.flippers.forEach(f => {
-    const { s, front } = f.userData;
-    if (front) { f.rotation.z = -s * (Math.sin(pl.phase) * .6 + .1); f.rotation.x = Math.cos(pl.phase) * .35; f.rotation.y = s * Math.sin(pl.phase) * .15; }
-    else { f.rotation.z = -s * Math.sin(pl.phase * .5) * .18; f.rotation.y = s * (.2 + Math.sin(t * 1.3) * .1); }
-  });
+  player.position.set(pl.x + (stumble > 0 ? Math.sin(stumble * 40) * .15 : 0), pl.y + Math.sin(t * 2) * .06, 0);
+  player.rotation.set(-THREE.MathUtils.clamp(pl.vy * .09, -.5, .5) + (stumble > 0 ? Math.sin(stumble * 25) * .2 : 0), 0, -THREE.MathUtils.clamp(pl.vx * .08, -.5, .5));
+  player.children[0] && player.children[0].userData.anim(pl, t);
+
   blob.position.set(pl.x, .03, .1); blob.material.opacity = THREE.MathUtils.clamp(1.2 - pl.y * .2, .2, 1);
 
   // camera follows gently
@@ -1489,6 +1651,7 @@ async function phoneMode() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wake) navigator.wakeLock.request('screen').then(w => wake = w).catch(() => {}); });
 $('fs').onclick = toggleFs;
+$('camSw').onclick = () => nextCamera();
 // while playing the buttons are hidden; tap the screen to show them for a few seconds
 let toolsT = 0;
 addEventListener('pointerdown', e => {
