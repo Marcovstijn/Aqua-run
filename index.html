@@ -42,7 +42,6 @@ body.toolsopen #gear{background:var(--gold);color:#063a55}
 body.toolsopen #tools{display:flex}
 #tools h3{margin:0 4px 2px;font-size:18px;color:var(--aqua)}
 #tools button{font-size:15px!important;padding:8px 16px!important;min-height:42px!important;text-align:left}
-#tools .hint{font-size:12px;opacity:.7;margin:2px 6px 0;max-width:230px;line-height:1.25}
 body.menu #home{display:none}
 @media(max-height:500px){body.toolsopen #tools{display:grid;grid-template-columns:1fr 1fr;align-content:start;min-width:min(470px,70vw);top:74px}#tools h3,#tools .hint{grid-column:1/-1}#tools .hint{margin:-2px 6px 0}}
 .ver{font-size:14px;opacity:.6;cursor:pointer;user-select:none;-webkit-user-select:none;padding:6px 14px;margin:0;-webkit-tap-highlight-color:transparent}
@@ -135,7 +134,7 @@ body.pk #score .coin{display:none}
 <div id="vig"></div><div id="flash"></div>
 <div id="camWrap"><video id="cam" playsinline muted></video><canvas id="skel"></canvas><div id="camMsg" hidden></div></div>
 <button id="gear" type="button" aria-label="Instellingen" aria-expanded="false">⚙️</button>
-<div id="tools" role="dialog" aria-label="Instellingen"><h3>Instellingen</h3><button id="home" type="button">🏠 Home</button><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button><button id="modeBtn" type="button"></button><button id="livesBtn" type="button"></button><button id="camSw" type="button">Camera wisselen</button><p class="hint" id="qualHint"></p></div>
+<div id="tools" role="dialog" aria-label="Instellingen"><h3>Instellingen</h3><button id="home" type="button">🏠 Home</button><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button><button id="modeBtn" type="button"></button><button id="livesBtn" type="button"></button><button id="camSw" type="button">Camera wisselen</button></div>
 
 <div id="start" class="overlay">
   <h1 class="txt">Aqua-run</h1>
@@ -145,7 +144,7 @@ body.pk #score .coin{display:none}
   <p id="total" class="txt"></p>
   <div id="chars"></div>
   <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a></div>
-  <p class="ver">Versie 23</p>
+  <p class="ver">Versie 24</p>
   <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
 </div>
 <div id="calib" class="overlay" hidden>
@@ -185,7 +184,6 @@ const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 let QS = null; try { QS = localStorage.getItem('duik-q'); } catch (e) {}
 const HI = QS ? QS === 'hi' : !mobile;
 $('qual').textContent = 'Kwaliteit: ' + (HI ? 'Mooi' : 'Snel');
-$('qualHint').textContent = HI ? 'Kwaliteit Mooi: scherper beeld, gloed en meer planten. Kies Snel als het spel hapert.' : 'Kwaliteit Snel: lichter voor de telefoon, zodat het soepel loopt. Kies Mooi voor scherper beeld.';
 $('qual').onclick = () => { try { localStorage.setItem('duik-q', HI ? 'lo' : 'hi'); } catch (e) {} location.reload(); };
 
 /* ================= renderer & scene ================= */
