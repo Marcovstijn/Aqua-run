@@ -35,8 +35,19 @@ canvas.gl{position:fixed;inset:0;width:100vw!important;height:100vh!important;di
 #cam{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.8}
 #skel{position:absolute;inset:0;width:100%;height:100%}
 #gear{position:fixed;left:14px;top:14px;z-index:7;width:54px;height:54px;min-height:0;padding:0;border-radius:50%;font-size:28px;line-height:54px;background:rgba(0,30,60,.55);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.3);backdrop-filter:blur(4px);display:none}
-body.menu #gear,body.showtools #gear,body.toolsopen #gear{display:block}
-body.toolsopen #gear{background:var(--gold);color:#063a55}
+#infoBtn{position:fixed;left:78px;top:14px;z-index:7;width:54px;height:54px;min-height:0;padding:0;border-radius:50%;font-size:26px;line-height:54px;background:rgba(0,30,60,.55);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.3);backdrop-filter:blur(4px);display:none}
+body.menu #gear,body.showtools #gear,body.toolsopen #gear,body.touch.playing #gear,body.menu #infoBtn,body.infoopen #infoBtn{display:block}
+body.toolsopen #gear,body.infoopen #infoBtn{background:var(--gold);color:#063a55}
+#info{position:fixed;left:14px;top:78px;z-index:7;display:none;width:min(560px,calc(100vw - 28px));max-height:calc(100vh - 92px);overflow:auto;padding:14px 18px;border-radius:18px;background:rgba(2,28,48,.92);box-shadow:0 8px 30px rgba(0,0,0,.45);backdrop-filter:blur(6px);text-align:left;font-size:15px;line-height:1.35}
+body.infoopen #info{display:block}
+#info h3{margin:0 0 6px;font-size:18px;color:var(--aqua)}#info h4{margin:10px 0 2px;font-size:15px;color:var(--gold)}#info p{margin:0}
+body.touch #camWrap,body.touch #camSw{display:none}
+body.touch.playing{touch-action:none}
+body.touch #energy{display:none}
+body.touch.playing #gear{top:auto;bottom:14px;width:46px;height:46px;font-size:23px;line-height:46px;opacity:.8}
+body.touch.playing #tools{top:auto;bottom:70px}
+#info .sec{break-inside:avoid}
+@media(max-height:500px){#info{font-size:13.5px;columns:2;column-gap:22px;width:min(820px,calc(100vw - 28px));top:74px;padding:12px 16px}#info h3{column-span:all}#info h4{margin-top:6px}}
 #tools,#camWrap{z-index:5}
 #tools{position:fixed;left:14px;top:78px;z-index:7;display:none;flex-direction:column;align-items:stretch;gap:8px;padding:12px;min-width:230px;max-height:calc(100vh - 92px);overflow:auto;border-radius:18px;background:rgba(2,28,48,.9);box-shadow:0 8px 30px rgba(0,0,0,.45);backdrop-filter:blur(6px)}
 body.toolsopen #tools{display:flex}
@@ -134,6 +145,13 @@ body.pk #score .coin{display:none}
 <div id="vig"></div><div id="flash"></div>
 <div id="camWrap"><video id="cam" playsinline muted></video><canvas id="skel"></canvas><div id="camMsg" hidden></div></div>
 <button id="gear" type="button" aria-label="Instellingen" aria-expanded="false">⚙️</button>
+<button id="infoBtn" type="button" aria-label="Info" aria-expanded="false">ℹ️</button>
+<div id="info" role="dialog" aria-label="Info"><h3>Info</h3>
+  <div class="sec"><h4>🧍 Ver weg</h4><p>Zet de telefoon neer en ga verder weg staan, helemaal in beeld. Loop naar links of rechts, doe je handen omhoog of buk.</p></div>
+  <div class="sec"><h4>✋ Dichtbij</h4><p>Zit voor de camera en stuur met één hand: omhoog, omlaag en opzij.</p></div>
+  <div class="sec"><h4>👆 Swipen</h4><p>Zonder camera. Veeg met je vinger over het scherm: omhoog, omlaag, links of rechts. Hou je vinger vast om op een plek te blijven.</p></div>
+  <div class="sec"><h4>⌨️ Testen met het toetsenbord</h4><p><b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p></div>
+</div>
 <div id="tools" role="dialog" aria-label="Instellingen"><h3>Instellingen</h3><button id="home" type="button">🏠 Home</button><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button><button id="modeBtn" type="button"></button><button id="livesBtn" type="button"></button><button id="camSw" type="button">Camera wisselen</button></div>
 
 <div id="start" class="overlay">
@@ -144,8 +162,7 @@ body.pk #score .coin{display:none}
   <p id="total" class="txt"></p>
   <div id="chars"></div>
   <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a></div>
-  <p class="ver">Versie 24</p>
-  <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
+  <p class="ver">Versie 25</p>
 </div>
 <div id="calib" class="overlay" hidden>
   <h2 id="calTitle" class="txt">Ga klaarstaan</h2>
@@ -1255,7 +1272,6 @@ const ATTACKS = {
 function bossReset() { bs_.state = 'off'; okto.visible = false; bs_.volleys = []; shotPool.forEach(s => { s.on = false; s.m.visible = false; }); }
 function bossStart() { bossReset(); bs_.state = 'enter'; bs_.t = 0; bs_.dodged = 0; bs_.next = 2.2; bs_.last = ''; okto.visible = true; okto.position.set(0, -10, -70); okto.scale.setScalar(BOSS_S); okto.rotation.set(0, 0, 0); updateScore(); }
 function attack(force) {
-  const near = camMode === 'near';
   let kind = force || pick(['bubble', 'wall', 'column', 'star', 'fish'].filter(k => k !== bs_.last)); bs_.last = kind;
   const tx = THREE.MathUtils.clamp(pl.x, -LX, LX), ty = THREE.MathUtils.clamp(pl.y, .7, 3.5);
   let parts = [], T = 2.1;
@@ -1585,7 +1601,12 @@ const PROMPTS = {
   far: { up: ['OMHOOG!', 'Handen omhoog!', '#ffd45c'], down: ['DUIKEN!', 'Buk!', '#ff8fd8'], side: ['OPZIJ!', 'Stap opzij!', '#7ff3ff'], shark: ['HAAI!', 'Handen omhoog, buk of stap opzij!', '#ff6b6b'], mast: ['MAST!', 'Omhoog, buk of opzij: blijf niet in het midden!', '#ffb36b'] },
   near: { up: ['OMHOOG!', 'Hand omhoog!', '#ffd45c'], down: ['DUIKEN!', 'Hand omlaag!', '#ff8fd8'], side: ['OPZIJ!', 'Hand opzij!', '#7ff3ff'], shark: ['HAAI!', 'Hand omhoog of omlaag!', '#ff6b6b'], mast: ['MAST!', 'Ga naar een hoek zonder mast!', '#ffb36b'] },
 };
-let camMode = 'far'; try { camMode = localStorage.getItem('aqua-mode') === 'near' ? 'near' : 'far'; } catch (e) {}
+let camMode = 'far'; try { const m = localStorage.getItem('aqua-mode'); camMode = m === 'near' || m === 'touch' ? m : 'far'; } catch (e) {}
+// swipe mode: the same words as the hand mode, but with a finger on the screen
+const swipeTxt = x => typeof x !== 'string' ? x : x.replace(/Hand /g, 'Veeg ').replace(/hand (omhoog|omlaag|opzij)/g, 'veeg $1').replace('hou je hand in beeld', 'veeg over het scherm');
+for (const k in ATTACKS) ATTACKS[k].touch = ATTACKS[k].near.map(swipeTxt);
+for (const k in PROMPTS.near) (PROMPTS.touch ||= {})[k] = PROMPTS.near[k].map(swipeTxt);
+MOVES.touch = {}; for (const k in MOVES.near) MOVES.touch[k] = { ...MOVES.near[k], b: MOVES.near[k].b, s: swipeTxt(MOVES.near[k].s) };
 const POSES = {
   run: { head: [0, -.95], sh: [0, -.75], hip: [0, -.4], lh: [-.3, -.5], rh: [.3, -.9], lf: [-.35, 0], rf: [.25, -.25] },
   jump: { head: [0, -1.15], sh: [0, -.95], hip: [0, -.6], lh: [-.45, -1.25], rh: [.45, -1.25], lf: [-.3, -.3], rf: [.3, -.3] },
@@ -1596,14 +1617,15 @@ const POSES = {
   nod: { nl: 1, head: [0, -.95], sh: [0, -.72], hip: [0, -.2], lh: [-.3, -.3], rh: [.4, -.05] },
   lean: { nl: 1, head: [0, -.95], sh: [0, -.72], hip: [0, -.2], lh: [-.3, -.3], rh: [.75, -.75] },
 };
-function handSvg(move) {
+function handSvg(move, touch) {
   const fingers = [-.22, -.075, .075, .22].map((x, i) => `<rect x="${(x - .055).toFixed(3)}" y="${(i === 0 || i === 3 ? -.92 : -1.0)}" width=".11" height=".5" rx=".055"/>`).join('');
   const hand = `<g fill="#fff"><rect x="-.3" y="-.62" width=".6" height=".62" rx=".17"/>${fingers}<rect x=".25" y="-.5" width=".11" height=".36" rx=".055" transform="rotate(40 .3 -.32)"/></g>`;
   const arrow = (x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1), h = .16;
     return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><polyline fill="none" points="${(x2 - h * Math.cos(a - .6)).toFixed(2)},${(y2 - h * Math.sin(a - .6)).toFixed(2)} ${x2},${y2} ${(x2 - h * Math.cos(a + .6)).toFixed(2)},${(y2 - h * Math.sin(a + .6)).toFixed(2)}"/>`; };
   const arrows = { up: arrow(0, -1.12, 0, -1.5), down: arrow(0, .12, 0, .5), side: arrow(-.45, -.35, -.95, -.35) + arrow(.45, -.35, .95, -.35),
     swim: arrow(-.5, -.2, -.95, -.55) + arrow(.5, -.2, .95, -.55) + arrow(-.5, -.05, -.95, .3) + arrow(.5, -.05, .95, .3) }[move] || '';
-  return `<svg viewBox="-1.1 -1.6 2.2 2.2">${hand}<g stroke="#7ff3ff" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round">${arrows}</g></svg>`;
+  const phone = `<rect x="-.4" y="-1" width=".8" height="1.02" rx=".12" fill="none" stroke="#fff" stroke-width=".07"/><circle cx="0" cy="-.49" r=".15" fill="#fff"/>`;
+  return `<svg viewBox="-1.1 -1.6 2.2 2.2">${touch ? phone : hand}<g stroke="#7ff3ff" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round">${arrows}</g></svg>`;
 }
 function stickSvg(pose) {
   const P = POSES[pose], l = (a, b) => `<line x1="${P[a][0]}" y1="${P[a][1]}" x2="${P[b][0]}" y2="${P[b][1]}"/>`;
@@ -1777,7 +1799,9 @@ document.addEventListener('visibilitychange', () => {
   const tr = video.srcObject && video.srcObject.getVideoTracks()[0];
   if (document.visibilityState === 'visible' && tr && tr.readyState === 'ended') startCamera().catch(() => {});
 });
+let poseStarted = false;
 async function initPose() {
+  poseStarted = true;
   try {
     await startCamera();
   } catch (e) { $('status').textContent = 'Geen camera of geen toestemming. Testen met het toetsenbord kan wel.'; camMsg('Geen camera. Geef Chrome toestemming voor de camera en herlaad de pagina.'); return; }
@@ -1884,8 +1908,40 @@ function readHand() {
   eW += (v / span / 1.2 - eW) * .15; inp.energy = Math.min(1, .55 + eW);
   if (pt.y < .2) inp.handsUpT += 1 / 30; else inp.handsUpT = 0;
 }
+/* swipe mode: drag a finger anywhere on the screen. Sideways stays where you leave it (like lanes);
+   up/down springs back to the middle when you let go, a quick flick holds it for a moment */
+const tch = { id: null, x0: 0, y0: 0, sx: 0, sy: 0, t0: 0, tx: 0, ty: 0, holdT: -9, holdY: 0 };
+addEventListener('pointerdown', e => {
+  if (camMode !== 'touch' || mode !== 'play' || tch.id !== null || e.target.closest('button,a,#tools,#info')) return;
+  const st = inp.steer || { x: 0, y: 0 };
+  Object.assign(tch, { id: e.pointerId, x0: e.clientX, y0: e.clientY, sx: st.x, sy: st.y, t0: now(), tx: st.x, ty: st.y, holdT: -9 });
+});
+addEventListener('pointermove', e => {
+  if (e.pointerId !== tch.id) return;
+  const k = Math.min(innerWidth, innerHeight);
+  tch.tx = THREE.MathUtils.clamp(tch.sx + (e.clientX - tch.x0) / (k * .35), -1, 1);
+  tch.ty = THREE.MathUtils.clamp(tch.sy - (e.clientY - tch.y0) / (k * .3), -1, 1);
+});
+const tchUp = e => {
+  if (e.pointerId !== tch.id) return; tch.id = null;
+  const dy = e.clientY - tch.y0, dx = e.clientX - tch.x0, k = Math.min(innerWidth, innerHeight);
+  if (now() - tch.t0 < .35 && Math.abs(dy) > k * .08 && Math.abs(dy) > Math.abs(dx)) { tch.holdT = now(); tch.holdY = -Math.sign(dy); }   // flick up/down
+  else if (now() - tch.t0 < .35 && Math.abs(dx) > k * .08) tch.tx = THREE.MathUtils.clamp(tch.sx + Math.sign(dx), -1, 1);   // flick sideways = one lane over
+  tch.ty = 0;
+};
+addEventListener('pointerup', tchUp); addEventListener('pointercancel', tchUp);
+function readTouch(t) {
+  inp.present = true; inp.energy = .85; inp.handsUpT = 0;
+  if (!inp.steer) inp.steer = { x: 0, y: 0 };
+  const ty = tch.id === null && t - tch.holdT < .8 ? tch.holdY : tch.ty;
+  inp.steer.x += (tch.tx - inp.steer.x) * .5; inp.steer.y += (ty - inp.steer.y) * .5;
+  inp.jumping = inp.steer.y > .55; inp.ducking = inp.steer.y < -.55; inp.lane = Math.abs(inp.steer.x) > .45 ? Math.sign(inp.steer.x) : 0;
+  if (inp.jumping) inp.jumpT = t; if (inp.ducking) inp.duckT = t; if (inp.lane) inp.dodgeT = t;
+}
 function setCamMode(m) {
   camMode = m; try { localStorage.setItem('aqua-mode', m); } catch (e) {}
+  document.body.classList.toggle('touch', m === 'touch'); tch.id = null; tch.tx = tch.ty = 0; tch.holdT = -9;
+  if (m !== 'touch' && !poseStarted) { $('status').textContent = 'Camera en bewegingsherkenning laden…'; initPose(); }
   base.ok = false; calibBuf = []; hist = []; handHist = []; eK = 0; eW = 0; inp.energy = 0; inp.steer = null;
 }
 function readKeys() {
@@ -1908,7 +1964,7 @@ function showBanner() {
   $('banTitle').textContent = L0.name; $('banTheme').textContent = L0.sub || L0.theme;
   $('banMoves').innerHTML = L0.moves.map(m => {
     const isNew = lvl > 0 && !LEVELS[lvl - 1].moves.includes(m);
-    return `<div class="move">${isNew ? '<em class="new">NIEUW</em>' : ''}${camMode === 'near' ? handSvg(m) : stickSvg(MOVES[camMode][m].pose)}<b class="txt">${MOVES[camMode][m].b}</b><span class="txt">${MOVES[camMode][m].s}</span></div>`;
+    return `<div class="move">${isNew ? '<em class="new">NIEUW</em>' : ''}${camMode !== 'far' ? handSvg(m, camMode === 'touch') : stickSvg(MOVES[camMode][m].pose)}<b class="txt">${MOVES[camMode][m].b}</b><span class="txt">${MOVES[camMode][m].s}</span></div>`;
   }).join('');
   $('banPrev').textContent = lvl > 0 ? prevMsg : '';
   $('banTip').innerHTML = L0.boss === 'prikkie' ? `🫧 prik ${PK_N} bellen &nbsp;·&nbsp; gouden bel = 5 punten &nbsp;·&nbsp; 🌈 regenboogbel = alles knalt &nbsp;·&nbsp; ❤ bel = leven &nbsp;·&nbsp; ⚠ niet de stekels!`
@@ -1920,7 +1976,7 @@ function showBanner() {
 }
 function startGame() {
   ['start', 'calib', 'end'].forEach(id => $(id).hidden = true); $('hud').hidden = false;
-  document.body.classList.add('playing'); document.body.classList.remove('menu', 'showtools', 'toolsopen');
+  document.body.classList.add('playing'); document.body.classList.remove('menu', 'showtools', 'toolsopen', 'infoopen');
   mode = 'play'; lvl = bossOnly === 'prikkie' ? PK_IDX : bossOnly ? BOSS_IDX : 0; lvlT = 0; ok = 0; total = 0; nextGap = 26;
   coins = 0; lvlCoins = 0; lvlStars = []; lives = 3; bossBeaten = false; pkBeaten = false; drawHearts(); bossReset(); pkReset();
   obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; });
@@ -1928,11 +1984,11 @@ function startGame() {
   if (!bossOnly) spawnTrail(-40);   // something to grab straight away
 }
 function beginCalib() {
-  if (!landmarker || camMode === 'near') { startGame(); return; }
-  base.ok = false; calibBuf = []; mode = 'calib'; document.body.classList.remove('menu', 'showtools', 'toolsopen');
+  if (!landmarker || camMode !== 'far') { startGame(); return; }
+  base.ok = false; calibBuf = []; mode = 'calib'; document.body.classList.remove('menu', 'showtools', 'toolsopen', 'infoopen');
   ['start', 'end'].forEach(id => $(id).hidden = true); $('calib').hidden = false; $('calTitle').textContent = 'Ga klaarstaan';
 }
-function restart() { base.ok || camMode === 'near' ? startGame() : beginCalib(); }
+function restart() { base.ok || camMode !== 'far' ? startGame() : beginCalib(); }
 function finish(over) {
   document.body.classList.remove('playing', 'showtools', 'toolsopen'); document.body.classList.add('menu');
   mode = 'end'; $('hud').hidden = true; $('prompt').classList.remove('on'); $('banner').hidden = true;
@@ -2159,7 +2215,7 @@ function update(dt, t) {
 
 function loop() {
   const t = now(), dt = Math.min(.05, t - lastT); lastT = t; U.uTime.value = t % 1000;
-  try { camMode === 'near' ? readHand() : readPose(); } catch (e) { console.error(e); }
+  try { camMode === 'near' ? readHand() : camMode === 'far' ? readPose() : readTouch(t); } catch (e) { console.error(e); }
   update(dt, t);
   composer ? composer.render() : renderer.render(scene, camera);
   requestAnimationFrame(loop);
@@ -2179,29 +2235,30 @@ $('camSw').onclick = () => nextCamera();
 // settings live behind the gear: on menus the gear is always there; while playing, tap the screen to show it for a few seconds
 let toolsT = 0;
 const B = document.body;
-function setTools(open) { B.classList.toggle('toolsopen', open); $('gear').setAttribute('aria-expanded', open); clearTimeout(toolsT); if (!open && !B.classList.contains('menu')) toolsT = setTimeout(() => B.classList.remove('showtools'), 4000); }
+function setInfo(open) { B.classList.toggle('infoopen', open); $('infoBtn').setAttribute('aria-expanded', open); if (open) setTools(false); }
+$('infoBtn').onclick = () => { setInfo(!B.classList.contains('infoopen')); audio(); sBlub(); };
+function setTools(open) { if (open) setInfo(false); B.classList.toggle('toolsopen', open); $('gear').setAttribute('aria-expanded', open); clearTimeout(toolsT); if (!open && !B.classList.contains('menu')) toolsT = setTimeout(() => B.classList.remove('showtools'), 4000); }
 $('gear').onclick = () => setTools(!B.classList.contains('toolsopen'));
 $('home').addEventListener('click', () => setTools(false));
 addEventListener('pointerdown', e => {
-  if (e.target.closest('#tools') || e.target.closest('#gear')) { clearTimeout(toolsT); return; }
+  if (e.target.closest('#tools,#gear,#info,#infoBtn')) { clearTimeout(toolsT); return; }
+  if (B.classList.contains('infoopen')) { setInfo(false); return; }
   if (B.classList.contains('toolsopen')) { setTools(false); return; }   // tap outside closes the menu
-  if (B.classList.contains('menu') || e.target.closest('#camWrap')) return;
+  if (B.classList.contains('menu') || e.target.closest('#camWrap') || camMode === 'touch') return;   // swipe mode: the gear stays visible, taps steer
   B.classList.toggle('showtools'); clearTimeout(toolsT); toolsT = setTimeout(() => B.classList.remove('showtools'), 4000);
 });
 const go = boss => { bossOnly = boss || false; setCamMode(camMode); ambience(); startMusic(); phoneMode(); beginCalib(); };
 $('goPlay').onclick = () => go(false);
 $('boss1').onclick = e => { e.preventDefault(); go('okto'); };
 $('boss2').onclick = e => { e.preventDefault(); go('prikkie'); };
-function drawModeBtn() {
-  $('modeBtn').textContent = camMode === 'near' ? 'Modus: Dichtbij ✋' : 'Modus: Ver weg 🧍';
-  $('goSub').textContent = camMode === 'near' ? 'Dichtbij · stuur met één hand' : 'Ver weg · stuur met je hele lichaam';
-}
-$('modeBtn').onclick = () => { setCamMode(camMode === 'near' ? 'far' : 'near'); drawModeBtn(); audio(); sBlub(); };
+const MODE_TXT = { far: ['Modus: Ver weg 🧍', 'Ver weg · stuur met je hele lichaam'], near: ['Modus: Dichtbij ✋', 'Dichtbij · stuur met één hand'], touch: ['Modus: Swipen 👆', 'Swipen · veeg over het scherm, zonder camera'] };
+function drawModeBtn() { $('modeBtn').textContent = MODE_TXT[camMode][0]; $('goSub').textContent = MODE_TXT[camMode][1]; }
+$('modeBtn').onclick = () => { setCamMode({ far: 'near', near: 'touch', touch: 'far' }[camMode]); drawModeBtn(); audio(); sBlub(); };
 drawModeBtn();
 function goHome() {
   mode = 'start'; ['end', 'calib', 'banner'].forEach(id => $(id).hidden = true); $('hud').hidden = true; $('prompt').classList.remove('on');
   obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; }); bossReset(); pkReset(); $('cur').hidden = true;
-  document.body.classList.remove('playing', 'showtools', 'boss', 'toolsopen'); document.body.classList.add('menu');
+  document.body.classList.remove('playing', 'showtools', 'boss', 'toolsopen', 'infoopen'); document.body.classList.add('menu');
   drawChars(); $('start').hidden = false;
 }
 $('menu').onclick = goHome;
@@ -2210,9 +2267,10 @@ $('snd').onclick = () => { audio(); setMute(!muted); };
 setMute(muted);
 $('again').onclick = restart;
 
-$('status').textContent = 'Camera en bewegingsherkenning laden…';
+$('status').textContent = camMode === 'touch' ? 'Klaar! Druk op Start.' : 'Camera en bewegingsherkenning laden…';
 window.duik = { spawn, inp, setCamMode, setHandLm: v => { handLm = v; }, setPoseLm: v => { landmarker = v; }, items: () => items.filter(i => i.on && !i.got).map(i => [i.kind, i.m.position.x, i.y, i.m.position.z]), attack: k => attack(k), bossHold: () => { bs_.next = 1e9; }, goLevel: n => { lvl = n; lvlT = 0; obs.forEach(o => o.g.visible = false); obs = []; showBanner(); }, pk: () => ({ state: pk.state, popped: pk.popped, act: pk.pool.filter(e => e.on && !e.hit).map(e => [e.kind, +e.m.position.x.toFixed(2), +e.m.position.y.toFixed(2), +e.m.position.z.toFixed(1)]) }), pkPop: n => { pk.popped = n; updateScore(); }, cur: () => cur.v, boss: () => ({ state: bs_.state, dodged: bs_.dodged, aims: bs_.volleys.filter(v => !v.done).flatMap(v => v.parts.map(p => [p.x, p.y])) }), state: () => ({ mode, lvl, coins, lvlCoins, lives, livesOn, items: items.filter(i => i.on).length, pl: [pl.x, pl.y] }), obsInfo: () => obs.map(o => [o.type, o.g.visible, o.g.position.toArray().map(v => +v.toFixed(1)), o.g.children.length]) };
-initPose();
+document.body.classList.toggle('touch', camMode === 'touch');
+if (camMode !== 'touch') initPose();
 requestAnimationFrame(loop);
 </script>
 </body>
