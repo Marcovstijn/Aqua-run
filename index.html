@@ -97,7 +97,7 @@ button.opt{font-size:18px;padding:8px 22px;min-height:44px}
 #banTip:empty{display:none}
 #endPts{font-size:clamp(34px,8vh,72px);font-weight:700;color:var(--gold)}
 body.boss #stars{display:none}
-body:not(.menu) #modeBtn{display:none}
+body:not(.menu) #modeBtn,body:not(.menu) #livesBtn{display:none}
 #devLinks{display:none;gap:18px;align-items:center;font-size:17px;background:rgba(0,30,60,.4);padding:6px 16px;border-radius:14px}
 body.dev #devLinks{display:flex}
 #devLinks a{color:#ffd23f;font-weight:700;text-decoration:underline;padding:6px 4px}
@@ -130,7 +130,7 @@ body.pk #score .coin{display:none}
 </div>
 <div id="vig"></div><div id="flash"></div>
 <div id="camWrap"><video id="cam" playsinline muted></video><canvas id="skel"></canvas><div id="camMsg" hidden></div></div>
-<div id="tools"><button id="home" type="button">🏠 Home</button><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button><button id="modeBtn" type="button"></button><button id="camSw" type="button">Camera wisselen</button></div>
+<div id="tools"><button id="home" type="button">🏠 Home</button><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button><button id="modeBtn" type="button"></button><button id="livesBtn" type="button"></button><button id="camSw" type="button">Camera wisselen</button></div>
 
 <div id="start" class="overlay">
   <h1 class="txt">Aqua-run</h1>
@@ -139,9 +139,8 @@ body.pk #score .coin{display:none}
   <div class="modes"><button id="goPlay" type="button">Start<small id="goSub"></small></button></div>
   <p id="total" class="txt"></p>
   <div id="chars"></div>
-  <div class="modes"><button id="livesBtn" type="button" class="sec opt"></button></div>
   <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a></div>
-  <p class="ver">Versie 21</p>
+  <p class="ver">Versie 22</p>
   <p class="keys">Zonder camera testen: <b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p>
 </div>
 <div id="calib" class="overlay" hidden>
@@ -1982,11 +1981,11 @@ function loseLife() {
   lives--; drawHearts(lives);
   if (lives <= 0) setTimeout(() => { if (mode === 'play') finish(true); }, 900);
 }
-function drawLivesBtn() { $('livesBtn').textContent = livesOn ? 'Levens: aan (3 ❤)' : 'Levens: uit (oneindig)'; }
+function drawLivesBtn() { $('livesBtn').textContent = livesOn ? 'Levens: aan ❤❤❤' : 'Levens: uit (oneindig)'; }
 drawLivesBtn();
 let bossOnly = false;   // set by the developer links: 'okto' or 'prikkie'
 const BOSS_IDX = LEVELS.findIndex(l => l.boss === 'okto'), PK_IDX = LEVELS.findIndex(l => l.boss === 'prikkie');
-$('livesBtn').onclick = () => { livesOn = !livesOn; try { localStorage.setItem('aqua-lives', livesOn ? 'on' : 'off'); } catch (e) {} drawLivesBtn(); };
+$('livesBtn').onclick = () => { livesOn = !livesOn; try { localStorage.setItem('aqua-lives', livesOn ? 'on' : 'off'); } catch (e) {} drawLivesBtn(); audio(); sBlub(); };
 
 // 3D pickups: gold coins (1), purple gems (5), hearts (+1 life)
 const coinGeo = (() => { const c = new THREE.CylinderGeometry(.4, .4, .09, 28); c.rotateX(Math.PI / 2); const r = new THREE.TorusGeometry(.4, .05, 8, 28); const st = starGeo().clone(); st.rotateX(Math.PI / 2); st.scale(.75, .75, .3); st.translate(0, 0, .05); return mergeGeometries([c.toNonIndexed(), r.toNonIndexed(), st.index ? st.toNonIndexed() : st].map(g => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k); return g; })); })();
