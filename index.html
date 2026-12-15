@@ -152,7 +152,7 @@ body.pk #score .coin{display:none}
   <div class="sec"><h4>👆 Swipen</h4><p>Zonder camera. Veeg met je vinger over het scherm: omhoog, omlaag, links of rechts. Hou je vinger vast om op een plek te blijven.</p></div>
   <div class="sec"><h4>⌨️ Testen met het toetsenbord</h4><p><b>R</b> ingedrukt = zwemmen, <b>spatie</b> = omhoog, <b>pijl omlaag</b> = duiken, <b>pijl links/rechts</b> = opzij.</p></div>
 </div>
-<div id="tools" role="dialog" aria-label="Instellingen"><h3>Instellingen</h3><button id="home" type="button">🏠 Home</button><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button><button id="modeBtn" type="button"></button><button id="livesBtn" type="button"></button><button id="camSw" type="button">Camera wisselen</button></div>
+<div id="tools" role="dialog" aria-label="Instellingen"><h3>Instellingen</h3><button id="home" type="button">🏠 Home</button><button id="fs" type="button">Volledig scherm</button><button id="qual" type="button">Kwaliteit</button><button id="snd" type="button">Geluid: aan</button><button id="musBtn" type="button"></button><button id="modeBtn" type="button"></button><button id="livesBtn" type="button"></button><button id="camSw" type="button">Camera wisselen</button></div>
 
 <div id="start" class="overlay">
   <h1 class="txt">Aqua-run</h1>
@@ -162,7 +162,7 @@ body.pk #score .coin{display:none}
   <p id="total" class="txt"></p>
   <div id="chars"></div>
   <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a></div>
-  <p class="ver">Versie 26</p>
+  <p class="ver">Versie 27</p>
 </div>
 <div id="calib" class="overlay" hidden>
   <h2 id="calTitle" class="txt">Ga klaarstaan</h2>
@@ -1328,7 +1328,7 @@ function updateBoss(dt, t, playing) {
     if (!v.done && v.parts.every(p => p.done)) {
       v.done = true;
       if (!v.hit && playing && bs_.state === 'fight') {
-        bs_.dodged++; sOk(); burst(player.position); fxText(bs_.dodged >= BOSS_N ? 'Okto verslagen!' : `Ontweken! ${bs_.dodged}/${BOSS_N}`, '#5cf2a0'); updateScore();
+        bs_.dodged++; sCheer(); burst(player.position); fxText(bs_.dodged >= BOSS_N ? 'Okto verslagen!' : `Ontweken! ${bs_.dodged}/${BOSS_N}`, '#5cf2a0'); say(bs_.dodged >= BOSS_N ? 'Okto verslagen!' : pick(CHEERS)); updateScore();
         if (bs_.dodged === 5 && livesOn && lives < 3) put('heart', pick([-1, 1]) * LX, pick([.75, 3.5]), -40);
         if (bs_.dodged >= BOSS_N) { bs_.state = 'beaten'; bs_.t = 0; coins += 10; addTotal(10); [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => setTimeout(() => beep([f], .15, 'triangle', .2), i * 120)); }
       }
@@ -1659,11 +1659,19 @@ function setMute(m) {
   muted = m; try { localStorage.setItem('aqua-mute', m ? '1' : '0'); } catch (e) {}
   $('snd').textContent = 'Geluid: ' + (m ? 'uit' : 'aan');
   if (out) out.gain.setTargetAtTime(m ? 0 : 1, ac.currentTime, .05);
+  if (m) try { speechSynthesis.cancel(); } catch (e) {}
 }
 /* background music: gentle chords, soft bass and an echoing arpeggio, all generated live */
 const mf = n => 440 * Math.pow(2, (n - 69) / 12);
 const PROG = { light: [[53, 57, 60, 64], [55, 59, 62, 67], [52, 55, 59, 62], [57, 60, 64, 67]], deep: [[50, 53, 57, 60], [46, 50, 53, 57], [43, 46, 50, 53], [45, 49, 52, 57]] };
-const BEAT = 60 / 88 / 2;
+const BEAT = 60 / 88 / 2, GBEAT = 60 / 128 / 4;   // calm: eighth notes at 88 bpm; game: sixteenth notes at 128 bpm
+let musStyle = 'calm'; try { const m = localStorage.getItem('aqua-music'); if (m === 'off' || m === 'game') musStyle = m; } catch (e) {}
+const MUS_TXT = { calm: 'Muziek: rustig 🎵', game: 'Muziek: spannend 🎮', off: 'Muziek: uit' };
+function setMusic(m) {
+  musStyle = m; try { localStorage.setItem('aqua-music', m); } catch (e) {}
+  $('musBtn').textContent = MUS_TXT[m];
+  if (mus && ac) { mus.dly.delayTime.setValueAtTime(m === 'game' ? GBEAT * 3 : BEAT * 3, ac.currentTime); mus.step = 0; mus.t = ac.currentTime + .1; }
+}
 let mus = null;
 function startMusic() {
   const a = audio(); if (!a || mus) return;
@@ -1671,7 +1679,9 @@ function startMusic() {
   const dly = a.createDelay(2); dly.delayTime.value = BEAT * 3; const fb = a.createGain(); fb.gain.value = .33;
   const dlp = a.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 1800;
   dly.connect(dlp); dlp.connect(fb); fb.connect(dly); dlp.connect(g);
-  mus = { g, dly, step: 0, t: a.currentTime + .15 };
+  dly.delayTime.value = musStyle === 'game' ? GBEAT * 3 : BEAT * 3;
+  const nl = a.sampleRate * .4, nb = a.createBuffer(1, nl, a.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nl; i++) nd[i] = Math.random() * 2 - 1;
+  mus = { g, dly, nb, step: 0, t: a.currentTime + .15 };
   setInterval(schedMusic, 60);
 }
 function note(n, t, dur, { type = 'sine', vol = .1, att = .01, cut = 0, echo = 0 } = {}) {
@@ -1682,8 +1692,32 @@ function note(n, t, dur, { type = 'sine', vol = .1, att = .01, cut = 0, echo = 0
   node.connect(mus.g); if (echo) node.connect(mus.dly);
   o.start(t); o.stop(t + dur + .05);
 }
+// drums for the game music: short noise bursts and a falling sine
+function drum(t, kind) {
+  if (kind === 'kick') { const o = ac.createOscillator(), e = ac.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .12);
+    e.gain.setValueAtTime(.32, t); e.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(e).connect(mus.g); o.start(t); o.stop(t + .22); return; }
+  const src = ac.createBufferSource(), f = ac.createBiquadFilter(), e = ac.createGain(); src.buffer = mus.nb;
+  const snare = kind === 'snare'; f.type = snare ? 'bandpass' : 'highpass'; f.frequency.value = snare ? 1800 : 7000; f.Q.value = snare ? .8 : 1;
+  const d = snare ? .16 : .04; e.gain.setValueAtTime(snare ? .16 : .045, t); e.gain.exponentialRampToValueAtTime(.001, t + d);
+  src.connect(f).connect(e).connect(mus.g); src.start(t, Math.random() * .2); src.stop(t + d + .02);
+}
+// game music: A minor, Am - F - C - G, driving bass, drums and a bouncy lead; the boss levels get a darker loop
+const GPROG = { norm: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], boss: [[57, 60, 64], [58, 62, 65], [56, 59, 64], [57, 61, 64]] };
+const LEAD = [[0, 2, 1, 2, 0, 2, 1, 3], [2, 1, 0, 1, 2, 3, 2, 1]];
+function schedGame() {
+  const s = mus.step, bar = Math.floor(s / 16), b = s % 16, boss = !!(LEVELS[lvl] || {}).boss && mode === 'play';
+  const ch = (boss ? GPROG.boss : GPROG.norm)[bar % 4], t = mus.t, play = mode === 'play';
+  if (b % 4 === 0) drum(t, 'kick');
+  if (play && (b === 4 || b === 12)) drum(t, 'snare');
+  if (b % 2 === 1 || (play && b === 14)) drum(t, 'hat');
+  if (b % 2 === 0) note(ch[0] - 12 + (b % 4 === 2 ? 12 : 0), t, GBEAT * 1.6, { type: 'sawtooth', vol: .07, att: .005, cut: 700 });
+  if (b === 0) ch.forEach(n => note(n, t, GBEAT * 15, { type: 'triangle', vol: .025, att: .3, cut: 1200 }));
+  if (play && b % 2 === 0) { const i = LEAD[Math.floor(bar / 4) % 2][b / 2]; note(ch[i % 3] + 12 + (i === 3 ? 12 : 0), t, GBEAT * 1.5, { type: 'square', vol: .028, att: .004, cut: 2600, echo: 1 }); }
+  mus.t += GBEAT; mus.step++;
+}
 function schedMusic() {
-  if (!ac || !mus || muted) { if (mus && ac) mus.t = Math.max(mus.t, ac.currentTime + .05); return; }
+  if (!ac || !mus || muted || musStyle === 'off') { if (mus && ac) mus.t = Math.max(mus.t, ac.currentTime + .05); return; }
+  if (musStyle === 'game') { while (mus.t < ac.currentTime + .3) schedGame(); return; }
   while (mus.t < ac.currentTime + .3) {
     const s = mus.step, prog = themeTo === 3 ? PROG.deep : PROG.light, ch = prog[Math.floor(s / 16) % 4], t = mus.t;
     if (s % 16 === 0) ch.forEach(n => note(n, t, BEAT * 17, { type: 'triangle', vol: .035, att: 1.2, cut: 900 }));
@@ -1726,6 +1760,17 @@ function glide(f1, f2, dur, { type = 'sine', vol = .2, delay = 0 } = {}) {
   o.connect(g).connect(out); o.start(t); o.stop(t + dur + .02);
 }
 const sBubbles = (n = 6) => { for (let i = 0; i < n; i++) glide(rnd(300, 600), rnd(900, 1500), rnd(.06, .1), { vol: .12, delay: i * rnd(.04, .08) }); };
+// cheer when you get past an obstacle: a bright ta-da and a voice that says the word on screen
+const sCheer = () => { beep([523, 659, 784, 1046], .06, 'square', .09); glide(1046, 2093, .25, { type: 'triangle', vol: .12, delay: .24 }); sBubbles(5); };
+let nlVoice = null;
+function pickVoice() { try { const v = speechSynthesis.getVoices(); nlVoice = v.find(x => /^nl/i.test(x.lang)) || null; } catch (e) {} }
+try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch (e) {}
+function say(txt) {
+  if (muted || !window.speechSynthesis) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt.replace(/!/g, ''));
+    u.lang = 'nl-NL'; if (nlVoice) u.voice = nlVoice; u.rate = 1.15; u.pitch = 1.35; u.volume = 1; speechSynthesis.speak(u); } catch (e) {}
+}
+const CHEERS = ['Yes!', 'Top!', 'Super!', 'Goed bezig!', 'Wauw!', 'Goed zo!', 'Yeah!'];
 const sOk = () => { beep([784, 988, 1318, 1568, 2093], .07, 'triangle', .22); sBubbles(7); };                 // pearl collected
 const sBump = () => { glide(140, 45, .35, { vol: .55 }); noise(.3, { vol: .5, f: 600, f2: 120 }); sBubbles(4); };  // bonk into a rock
 const sZap = () => { for (let i = 0; i < 6; i++) glide(rnd(600, 1200), rnd(200, 400), .05, { type: 'sawtooth', vol: .08, delay: i * .05 }); noise(.3, { vol: .15, f: 3000, type: 'highpass' }); glide(300, 120, .3, { vol: .2 }); }; // jellyfish sting
@@ -2165,7 +2210,7 @@ function update(dt, t) {
         ? (o.type === 'up' ? pl.y > 2.9 : o.type === 'down' ? pl.y < 1.05 : o.type === 'shark' ? sharkMiss(o) : o.type === 'mast' ? Math.abs(mastDist(o)) > .8 : Math.abs(pl.x) > 1.5)
         : o.type === 'shark' ? sharkMiss(o) : o.type === 'mast' ? Math.abs(mastDist(o)) > .8 : o.type === 'up' ? t - inp.jumpT < .9 : o.type === 'down' ? (inp.ducking || t - inp.duckT < .6) : (inp.lane !== 0 || t - inp.dodgeT < .35);
       o.res = pass;
-      if (pass) { ok++; sOk(); burst(player.position); fxText(o.type === 'shark' ? 'Ontsnapt!' : pick(['Super!', 'Top!', 'Wauw!', 'Goed zo!']), '#5cf2a0'); flash('rgba(255,220,120,.35)'); $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop'); }
+      if (pass) { ok++; sCheer(); burst(player.position); const w = o.type === 'shark' ? 'Ontsnapt!' : pick(CHEERS); fxText(w, '#5cf2a0'); say(w); flash('rgba(255,220,120,.35)'); $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop'); }
       else { (o.type === 'down' ? sZap : o.type === 'shark' ? sChomp : sBump)(); stumble = .7; fxText(o.type === 'shark' ? 'Hap!' : o.type === 'mast' ? 'Bonk!' : 'Oeps!', '#ff6b7a'); flash('rgba(255,80,110,.45)'); loseLife(); }
     }
   }
@@ -2274,6 +2319,8 @@ function goHome() {
 $('menu').onclick = goHome;
 $('home').onclick = goHome;
 $('snd').onclick = () => { audio(); setMute(!muted); };
+$('musBtn').onclick = () => { audio(); startMusic(); setMusic({ calm: 'game', game: 'off', off: 'calm' }[musStyle]); };
+setMusic(musStyle);
 setMute(muted);
 $('again').onclick = restart;
 
