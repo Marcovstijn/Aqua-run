@@ -162,7 +162,7 @@ body.pk #score .coin{display:none}
   <p id="total" class="txt"></p>
   <div id="chars"></div>
   <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a></div>
-  <p class="ver">Versie 25</p>
+  <p class="ver">Versie 26</p>
 </div>
 <div id="calib" class="overlay" hidden>
   <h2 id="calTitle" class="txt">Ga klaarstaan</h2>
@@ -1818,12 +1818,24 @@ async function initPose() {
   } catch (e) { console.error(e); $('status').textContent = 'Bewegingsherkenning kon niet laden. Testen met het toetsenbord kan wel.'; }
 }
 
+// follow the body/hand: big moves go through at once, small jitter is smoothed away. Time-based, so a slow phone reacts as fast as a quick one
+let detT = 0, detFps = 0;
+function detTick(t) { const d = t - detT; detT = t; if (d > 0 && d < 1) detFps += (1 / d - detFps) * .1; return Math.min(.5, Math.max(.01, d)); }
+function follow(tx, ty, d) {
+  if (!inp.steer) { inp.steer = { x: tx, y: ty }; return; }
+  const jump = Math.hypot(tx - inp.steer.x, ty - inp.steer.y), tau = jump > .35 ? .02 : jump > .15 ? .05 : .1, k = 1 - Math.exp(-d / tau);
+  inp.steer.x += (tx - inp.steer.x) * k; inp.steer.y += (ty - inp.steer.y) * k;
+}
+function fpsTag() { return detFps ? ' · ' + Math.round(detFps) + ' fps' : ''; }
 function readPose() {
   if (!landmarker || video.readyState < 2 || video.currentTime === lastVT) return;
   lastVT = video.currentTime;
   const res = landmarker.detectForVideo(video, performance.now());
   sk.width = sk.clientWidth; sk.height = sk.clientHeight; sx.clearRect(0, 0, sk.width, sk.height);
-  const lm = res.landmarks && res.landmarks[0]; inp.present = !!lm; if (!lm) return;
+  const d = detTick(now());
+  const lm = res.landmarks && res.landmarks[0]; inp.present = !!lm;
+  sx.font = '600 13px Fredoka, sans-serif'; sx.fillStyle = lm ? '#5cf2a0' : '#ffd45c'; sx.fillText((lm ? '✓' : 'zoek…') + fpsTag(), 8, sk.height - 8);
+  if (!lm) return;
   sx.strokeStyle = '#ffd45c'; sx.lineWidth = 3; sx.lineCap = 'round';
   for (const [a, b] of BONES) { sx.beginPath(); sx.moveTo((1 - lm[a].x) * sk.width, lm[a].y * sk.height); sx.lineTo((1 - lm[b].x) * sk.width, lm[b].y * sk.height); sx.stroke(); }
   const t = now(), mid = (a, b, k) => (lm[a][k] + lm[b][k]) / 2;
@@ -1849,8 +1861,7 @@ function readPose() {
   const jump = THREE.MathUtils.clamp((hipLift - .05) / .12, 0, 1);
   const up = Math.max(hands, jump), down = THREE.MathUtils.clamp((shDrop - .07) / .2, 0, 1);
   const tx = THREE.MathUtils.clamp((hipX - base.hipX) / (base.sw * 1.6), -1, 1), ty = up > down ? up : -down;
-  if (!inp.steer) inp.steer = { x: tx, y: ty };
-  inp.steer.x += (tx - inp.steer.x) * .35; inp.steer.y += (ty - inp.steer.y) * .35;
+  follow(tx, ty, d);
   inp.jumping = inp.steer.y > .55; inp.ducking = inp.steer.y < -.55; inp.lane = Math.abs(inp.steer.x) > .45 ? Math.sign(inp.steer.x) : 0;
   if (inp.jumping) inp.jumpT = t; if (inp.ducking) inp.duckT = t; if (inp.lane) inp.dodgeT = t;
   // swim speed: any movement helps, but standing still still swims
@@ -1867,7 +1878,7 @@ let poseTick = 0;
 function readHand() {
   if ((!handLm && !landmarker) || video.readyState < 2 || video.currentTime === lastVT) return;
   lastVT = video.currentTime;
-  const t = now(), W = sk.width = sk.clientWidth, H = sk.height = sk.clientHeight; sx.clearRect(0, 0, W, H);
+  const t = now(), d = detTick(t), W = sk.width = sk.clientWidth, H = sk.height = sk.clientHeight; sx.clearRect(0, 0, W, H);
   sx.strokeStyle = '#ffd45c'; sx.lineWidth = 3; sx.lineCap = 'round';
   let pt = null, src = '';
   // 1) the hand model: precise, needs the hand itself in view
@@ -1892,14 +1903,13 @@ function readHand() {
     }
   }
   sx.font = '600 13px Fredoka, sans-serif'; sx.fillStyle = pt ? '#5cf2a0' : '#ffd45c';
-  sx.fillText(pt ? '✓ ' + src : 'zoek hand…', 8, H - 8);
+  sx.fillText((pt ? '✓ ' + src : 'zoek hand…') + fpsTag(), 8, H - 8);
   inp.present = !!pt;
   if (!pt) { if (inp.steer) { inp.steer.x *= .95; inp.steer.y *= .95; } inp.handsUpT = 0; return; }
   sx.fillStyle = '#7ff3ff'; sx.beginPath(); sx.arc((1 - pt.x) * W, pt.y * H, 9, 0, TAU); sx.fill();
   // hand in the middle of the picture = turtle in the middle; edges of the picture = far left/right/up/down
   const tx = THREE.MathUtils.clamp(((1 - pt.x) - .5) / .28, -1, 1), ty = THREE.MathUtils.clamp(-(pt.y - .42) / .24, -1, 1);   // a raised hand sits high in the picture: neutral a bit above the middle
-  if (!inp.steer) inp.steer = { x: tx, y: ty };
-  inp.steer.x += (tx - inp.steer.x) * .5; inp.steer.y += (ty - inp.steer.y) * .5;
+  follow(tx, ty, d);
   inp.jumping = inp.steer.y > .55; inp.ducking = inp.steer.y < -.55; inp.lane = Math.abs(inp.steer.x) > .45 ? Math.sign(inp.steer.x) : 0;
   if (inp.jumping) inp.jumpT = t; if (inp.ducking) inp.duckT = t; if (inp.lane) inp.dodgeT = t;
   handHist.push({ t, x: pt.x, y: pt.y }); while (handHist.length && t - handHist[0].t > 1) handHist.shift();
@@ -2181,7 +2191,7 @@ function update(dt, t) {
   // whoosh when the turtle swims to a new spot (up, down or sideways)
   const zone = (tx < -1.3 ? -1 : tx > 1.3 ? 1 : 0) + ',' + (ty > 2.6 ? 1 : ty < 1.05 ? -1 : 0);
   if (playing && zone !== pl.zone) { if (pl.zone !== undefined && t - (pl.wT || 0) > .3) { sWhoosh(ty >= pl.ty); pl.wT = t; } pl.zone = zone; pl.ty = ty; }
-  const ny = pl.y + (ty - pl.y) * Math.min(1, dt * 6), nx = pl.x + (tx - pl.x) * Math.min(1, dt * 6);
+  const fk = Math.min(1, dt * (steering ? 11 : 6)), ny = pl.y + (ty - pl.y) * fk, nx = pl.x + (tx - pl.x) * fk;
   pl.vy = (ny - pl.y) / Math.max(dt, 1e-3); pl.vx = (nx - pl.x) / Math.max(dt, 1e-3); pl.y = ny; pl.x = nx;
   if (stumble > 0) stumble -= dt;
   player.position.set(pl.x + (stumble > 0 ? Math.sin(stumble * 40) * .15 : 0), pl.y + Math.sin(t * 2) * .06, 0);
