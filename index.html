@@ -161,8 +161,8 @@ body.pk #score .coin{display:none}
   <div class="modes"><button id="goPlay" type="button">Start<small id="goSub"></small></button></div>
   <p id="total" class="txt"></p>
   <div id="chars"></div>
-  <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a> <a href="#" id="volc">▶ Vulkaan (level 7)</a></div>
-  <p class="ver">Versie 30</p>
+  <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a> <a href="#" id="boss3">▶ Eindbaas 3: Knijper</a> <a href="#" id="volc">▶ Vulkaan (level 7)</a></div>
+  <p class="ver">Versie 31</p>
 </div>
 <div id="calib" class="overlay" hidden>
   <h2 id="calTitle" class="txt">Ga klaarstaan</h2>
@@ -838,7 +838,7 @@ function cetacean(st, tex, bump, o) {
   return g;
 }
 /* ---- great white shark ---- */
-function sharkModel() {
+function sharkModel(o = {}) {
   const st = [
     { z: -1.58, w: 0, ht: 0, hb: 0, y: .03 }, { z: -1.53, w: .06, ht: .05, hb: .04, y: .03 }, { z: -1.4, w: .15, ht: .12, hb: .1, y: .02 },
     { z: -1.18, w: .26, ht: .21, hb: .19, y: .0 }, { z: -.85, w: .38, ht: .31, hb: .27, y: 0 }, { z: -.45, w: .45, ht: .38, hb: .32, y: 0 },
@@ -857,7 +857,7 @@ function sharkModel() {
       if (dz < .009 && cy > -.45 && cy < .22) { c = mixc(c, [.12, .13, .15], .8); b -= 120; } else if (dz < .02 && cy > -.45 && cy < .22) b += 25;
     }
     const mz = -1.32 + .16 * Math.pow((1 + cy) / .58, 2);   // mouth crescent under the snout
-    if (cy < -.42 && Math.abs(z - mz) < .012) { c = [.12, .06, .07]; b = 40; }
+    if (!o.jaw && cy < -.42 && Math.abs(z - mz) < .012) { c = [.12, .06, .07]; b = 40; }
     if (z < -1.3 && cy < .3 && nz(t * 3, cy, 60) > .93) c = mixc(c, [.15, .15, .17], .6);   // sensory pores
     return [c[0] * 255, c[1] * 255, c[2] * 255, b];
   });
@@ -887,8 +887,35 @@ function sharkModel() {
   });
   [-1, 1].forEach(sd => { const pp = surfPt(st, -1.22, .12, sd, -.004), eb = eyeBall(.034, 0x0a0a0d); eb.position.copy(pp); eb.lookAt(pp.x + sd * 3, pp.y, pp.z - .4); g.add(eb); });
   const tooth = new THREE.ConeGeometry(.012, .045, 4), tm = new THREE.MeshStandardMaterial({ color: 0xfffbea, roughness: .3 });
-  for (let i = 0; i <= 10; i++) { const cy = -.43 - .57 * Math.sin(i / 10 * Math.PI), sd = i < 5 ? -1 : 1, mz = -1.32 + .16 * Math.pow((1 + cy) / .58, 2), p = surfPt(st, mz + .006, cy, sd, -.012);
+  if (!o.jaw) for (let i = 0; i <= 10; i++) { const cy = -.43 - .57 * Math.sin(i / 10 * Math.PI), sd = i < 5 ? -1 : 1, mz = -1.32 + .16 * Math.pow((1 + cy) / .58, 2), p = surfPt(st, mz + .006, cy, sd, -.012);
     if (i === 5) continue; const tt = new THREE.Mesh(tooth, tm); tt.position.copy(p); tt.position.y -= .012; tt.rotation.x = Math.PI; g.add(tt); }
+  if (o.jaw) {   // a real shark mouth: a wide, flat crescent under the snout. The lower jaw drops on a hinge at the corners,
+    // the upper jaw has a thin skin rim, dark muted gums with rows of flat, serrated triangle teeth, and a dark red throat fills the inside
+    const zh = -1.07, W = .235, D = .19, yb = interp(st, -1.25, 'y') - interp(st, -1.25, 'hb') + .012;
+    const gumM = new THREE.MeshStandardMaterial({ color: 0x5c3438, roughness: .7 }), lipM = new THREE.MeshStandardMaterial({ color: 0x6f7a84, roughness: .55 }), thrM = new THREE.MeshStandardMaterial({ color: 0x2a0508, roughness: .8, side: THREE.DoubleSide });
+    const toothM = new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: .2, side: THREE.DoubleSide });
+    const ts = new THREE.Shape(); ts.moveTo(-.5, 0);   // a flat triangle tooth with small serrations on both edges
+    for (let k = 1; k <= 5; k++) ts.lineTo(-.5 + k * .1 + (k % 2 ? .02 : 0), k * .2 - (k % 2 ? .03 : 0));
+    for (let k = 4; k >= 0; k--) ts.lineTo(.5 - k * .1 - (k % 2 ? .02 : 0), k * .2 - (k % 2 ? .03 : 0));
+    const toothG = new THREE.ShapeGeometry(ts); toothG.scale(.05, .085, 1);
+    const arcPt = (a, sc = 1, y = 0) => new THREE.Vector3(Math.sin(a) * W * sc, y, -Math.cos(a) * D * sc);   // a: -pi/2 (left corner) .. pi/2 (right corner), relative to the hinge line
+    const band = (sc, y, r, mat, parent, ox = 0, oz = 0) => { const pts = []; for (let k = 0; k <= 24; k++) pts.push(arcPt(-Math.PI / 2 + k / 24 * Math.PI, sc, y).add(new THREE.Vector3(ox, 0, oz)));
+      const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, r, 8), mat); parent.add(m); return m; };
+    const fill = (sc, y, mat, parent, up) => { const sh = new THREE.Shape(); for (let k = 0; k <= 24; k++) { const q = arcPt(-Math.PI / 2 + k / 24 * Math.PI, sc); k ? sh.lineTo(q.x, -q.z) : sh.moveTo(q.x, -q.z); }
+      const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 16), mat); m.rotation.x = up ? -Math.PI / 2 : Math.PI / 2; if (!up) m.scale.y = -1; m.position.y = y; parent.add(m); return m; };
+    const teeth = (parent, sc, y, down, n, big) => { for (let k = 0; k < n; k++) { const a = -Math.PI / 2 * .92 + k / (n - 1) * Math.PI * .92, q = arcPt(a, sc, y), tt = new THREE.Mesh(toothG, toothM);
+      const f = 1 - .45 * Math.abs(a) / (Math.PI / 2); tt.scale.setScalar(big * f); tt.position.copy(q); tt.rotation.set(down ? Math.PI : 0, a, 0); tt.rotateX(down ? .25 : -.25); parent.add(tt); } };
+    const up = new THREE.Group(); up.position.set(0, yb, zh); g.add(up);   // upper jaw: gums, two rows of teeth hanging down
+    band(1.01, -.004, .011, lipM, up); fill(.98, -.002, thrM, up, false);
+    teeth(up, .98, -.02, true, 17, 1); teeth(up, .84, -.012, true, 13, .7);
+    const throat = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 14, 0, TAU, Math.PI / 2, Math.PI / 2), thrM); throat.scale.set(W * .9, .07, D * .9); throat.position.set(0, yb - .005, zh - D * .2); g.add(throat);
+    const hinge = new THREE.Group(); hinge.name = 'jaw'; hinge.position.set(0, yb - .01, zh); g.add(hinge);   // lower jaw: white chin outside, thin skin rim, dark inside, tongue, teeth pointing up
+    const chin = new THREE.SphereGeometry(1, 28, 10, 0, TAU, Math.PI / 2, Math.PI / 2); chin.scale(W * 1.04, .06, D * 1.04);
+    hinge.add(new THREE.Mesh(chin, wetSkin({ color: 0xeceae6, roughness: .5, clearcoat: .3 }, 'rsharkj')));
+    band(1.01, 0, .01, lipM, hinge); fill(.96, -.004, thrM, hinge, true);
+    teeth(hinge, .97, .012, false, 15, .85); teeth(hinge, .83, .008, false, 11, .6);
+  }
+  g.userData.bend = bend;
   g.scale.setScalar(1.05);
   g.userData.anim = (pl, t) => { bend.value = Math.sin(pl.phase * .8) * .2; g.rotation.y = -Math.sin(pl.phase * .8 - 1) * .05; pecs.forEach(([pv, sd]) => { pv.rotation.z = sd * Math.sin(t * 1.3) * .05; }); };
   return g;
@@ -1076,6 +1103,9 @@ const MAST_C = 2.2, MAST_A = Math.atan2(4.4, 7.2), MAST_N = [Math.sin(MAST_A), M
 function mastDist(o) {   // signed distance from the turtle to the mast line (side 1: top-left to bottom-right)
   return (o.side * pl.x) * MAST_N[0] + (pl.y - MAST_C) * MAST_N[1];
 }
+// the obstacle shark is the realistic shark with an opening mouth; built once, then cloned (they share the skin and the tail swing)
+let SHARK_BASE = null;
+function sharkObstacle() { if (!SHARK_BASE) SHARK_BASE = sharkModel({ jaw: true }); return SHARK_BASE.clone(); }
 function makeObstacle(type) {
   const g = new THREE.Group(); g.userData.type = type;
   if (type === 'up') { // reef ridge: swim over it
@@ -1121,7 +1151,7 @@ function makeObstacle(type) {
   } else if (type === 'crab') { // a crab leaps at you: punch it away
     const c = crabModel(); c.scale.setScalar(1.9); g.add(c); g.userData.crab = c;
   } else if (type === 'shark') { // shark comes straight at you: swim away from it
-    const sh = makeShark(true); sh.rotation.y = Math.PI; sh.scale.setScalar(2); g.add(sh); g.userData.jaw = sh.userData.jaw;
+    const sh = sharkObstacle(); sh.rotation.y = Math.PI; sh.scale.setScalar(2.35); g.add(sh); g.userData.jaw = sh.getObjectByName('jaw');
   } else { // rock pillar in the middle: swim around it
     const parts = []; for (let i = 0; i < 4; i++) { const r = rockGeo(1, .28); r.scale(rnd(1, 1.25), 1.2, rnd(1, 1.25)); r.translate(rnd(-.15, .15), .6 + i * 1.75, 0); parts.push(r); }
     g.add(new THREE.Mesh(mergeGeometries(parts), MAT.rock));
@@ -1393,7 +1423,7 @@ function updateBoss(dt, t, playing) {
     if (!v.done && v.parts.every(p => p.done)) {
       v.done = true;
       if (!v.hit && playing && bs_.state === 'fight') {
-        bs_.dodged++; sCheer(); burst(player.position); fxText(bs_.dodged >= BOSS_N ? 'Okto verslagen!' : `Ontweken! ${bs_.dodged}/${BOSS_N}`, '#5cf2a0'); if (bs_.dodged >= BOSS_N) say('Okto verslagen!'); else if (Math.random() < .4) { const c = pick(CHEERS); say(c[0], c[1]); } updateScore();
+        bs_.dodged++; sCheer(); burst(player.position); fxText(bs_.dodged >= BOSS_N ? 'Okto verslagen!' : `Ontweken! ${bs_.dodged}/${BOSS_N}`, '#5cf2a0'); if (bs_.dodged >= BOSS_N) say('Okto verslagen!'); else if (Math.random() < .5) { const c = pick(CHEERS); say(c[1], c[2]); } updateScore();
         if (bs_.dodged === 5 && livesOn && lives < 3) put('heart', pick([-1, 1]) * LX, pick([.75, 3.5]), -40);
         if (bs_.dodged >= BOSS_N) { bs_.state = 'beaten'; bs_.t = 0; coins += 10; addTotal(10); [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => setTimeout(() => beep([f], .15, 'triangle', .2), i * 120)); }
       }
@@ -1584,6 +1614,81 @@ function updatePk(dt, t, playing) {
   if (pk.promptT > 0) { pk.promptT -= dt; if (playing) pr.classList.add('on'); } else pr.classList.remove('on');
 }
 
+/* ================= boss 3: Knijper the giant crab =================
+   He raises a claw (it glows red, "SCHAAR!" with an arrow), then lunges and slams it down on that side: be on the other side.
+   After a few attacks he is out of breath: a target appears on him, "STOMP NU!", and a punch takes off one of his 6 lives */
+const KN_N = 6, KN_Z = -17, KN_S = 4.2;
+const knijper = (() => { const g = new THREE.Group(), c = crabModel(); g.add(c); g.userData.crab = c; g.visible = false; scene.add(g);
+  const glowM = () => new THREE.SpriteMaterial({ map: dotTex, color: 0xff2a10, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  g.userData.glow = c.userData.claws.map(cl => { const sp = new THREE.Sprite(glowM()); sp.scale.setScalar(1.6); cl.claw.add(sp); return sp; });
+  const tg = canvasTex(256, (x, n) => { for (const [r, col] of [[120, '#ff3b30'], [96, '#ffffff'], [72, '#ff3b30'], [48, '#ffffff'], [24, '#ff3b30']]) { x.fillStyle = col; x.beginPath(); x.arc(128, 128, r, 0, TAU); x.fill(); } });
+  const target = new THREE.Sprite(new THREE.SpriteMaterial({ map: tg, transparent: true, opacity: 0, depthTest: false, fog: false })); target.position.set(0, .55, 1.1); target.scale.setScalar(.9); c.add(target); g.userData.target = target;
+  return g; })();
+const kn = { state: 'off', t: 0, hits: 0, phase: 'wait', pt: 0, side: 1, left: 0, lunge: 0, flinch: 0 };
+function knReset() { kn.state = 'off'; knijper.visible = false; }
+function knStart() { knReset(); Object.assign(kn, { state: 'enter', t: 0, hits: 0, phase: 'wait', pt: 1.2, left: 2, lunge: 0, flinch: 0 }); knijper.visible = true; knijper.position.set(0, -6, -60); knijper.rotation.set(0, 0, 0); knijper.scale.setScalar(KN_S); updateScore(); }
+function knPrompt(a, b, col) { const pr = $('prompt'); pr.innerHTML = `${a}<small>${b}</small>`; pr.style.color = col; pr.classList.add('on'); }
+const sSlam = () => { noise(.35, { vol: .6, f: 900, f2: 120 }); glide(120, 38, .45, { type: 'triangle', vol: .7 }); sBite(1.2); };
+const sSqueal = () => { glide(1200, 500, .25, { type: 'square', vol: .1 }); glide(900, 1500, .2, { type: 'square', vol: .07, delay: .22 }); };
+function updateKn(dt, t, playing) {
+  if (kn.state === 'off') return;
+  const g = knijper, c = g.userData.crab, u = c.userData, tgt = g.userData.target; kn.t += dt;
+  u.legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 6 + i * 1.3) * .2; });
+  if (kn.state === 'enter') {
+    const k = Math.min(1, kn.t / 3), e = THREE.MathUtils.smootherstep(k, 0, 1); g.position.set(0, -6 + 6.3 * e, -60 + (KN_Z + 60) * e);
+    if (kn.t > .3 && !kn.roared) { kn.roared = true; sGrowl(1.8); }
+    if (k >= 1 && bannerT <= 0) { kn.state = 'fight'; kn.phase = 'wait'; kn.pt = .8; kn.roared = false; }
+    return;
+  }
+  if (kn.state === 'beaten') {   // flips over and sinks away
+    g.rotation.z += dt * 2.2; g.position.y -= dt * 2.5; g.position.z -= dt * 8; tgt.material.opacity = 0;
+    if (kn.t > 2.8) { g.visible = false; kn.state = 'gone'; $('prompt').classList.remove('on'); }
+    return;
+  }
+  // fight
+  kn.pt -= dt; kn.flinch = Math.max(0, kn.flinch - dt * 2);
+  const base = KN_Z - kn.flinch * 4 + kn.lunge * 6;
+  g.position.set(Math.sin(t * .7) * .8 * (kn.phase === 'wait' ? 1 : .3), .3 + Math.abs(Math.sin(t * 3)) * .1, base);
+  g.rotation.x = -kn.flinch * .25;
+  u.claws.forEach(({ arm, top, sd }, i) => {   // idle: claws open and close, held up a little
+    if (kn.phase !== 'warn' && kn.phase !== 'slam' || sd !== kn.side) { arm.rotation.x = -.35 + Math.sin(t * 2 + i) * .08 - (kn.phase === 'tired' ? -.5 : 0); arm.scale.set(1, 1, 1); top.rotation.x = -.2 - .3 * Math.max(0, Math.sin(t * 5 + i * 2)); }
+  });
+  g.userData.glow.forEach(sp => { sp.material.opacity *= Math.exp(-dt * 6); });
+  if (kn.phase === 'wait' && kn.pt <= 0) {
+    if (kn.left > 0) { kn.phase = 'warn'; kn.pt = 1.35; kn.side = pick([-1, 1]); kn.left--; sBite(.5); setTimeout(() => sBite(.5), 200); setTimeout(() => sBite(.6), 400);
+      knPrompt(kn.side > 0 ? '⬅ SCHAAR RECHTS!' : 'SCHAAR LINKS! ➡', `Ga naar ${kn.side > 0 ? 'links' : 'rechts'}!`, '#ff6b3d'); }
+    else { kn.phase = 'tired'; kn.pt = 2.6; knPrompt('👊 STOMP NU!', MOVES[camMode].punch.s.replace(/^./, m => m.toUpperCase()), '#ffd23f'); sAlert('crab'); inp.punchT = -9; }
+  }
+  const cl = u.claws.find(q => q.sd === kn.side);
+  if (kn.phase === 'warn') {   // the claw goes up high and glows: here it comes!
+    const k = 1 - kn.pt / 1.35; cl.arm.rotation.x = -.35 - 1.1 * THREE.MathUtils.smoothstep(k, 0, .4) + Math.sin(t * 30) * .04 * k; cl.top.rotation.x = -.6 * Math.abs(Math.sin(t * 12));
+    g.userData.glow[u.claws.indexOf(cl)].material.opacity = .5 + .4 * Math.sin(t * 20);
+    if (kn.pt <= 0) { kn.phase = 'slam'; kn.pt = .45; whooshAt(); }
+  } else if (kn.phase === 'slam') {   // lunge forward and slam the claw down on that side
+    const k = 1 - kn.pt / .45; kn.lunge = Math.sin(Math.min(1, k) * Math.PI * .5); cl.arm.rotation.x = -1.45 + 2.0 * Math.min(1, k * 1.4); cl.arm.scale.z = 1 + 1.6 * kn.lunge; cl.top.rotation.x = -.05;
+    if (kn.pt <= 0) {
+      sSlam(); camShake(.3);
+      const hit = playing && pl.x * kn.side > -1.0;
+      if (hit) { stumble = .7; fxText('Knijp!', '#ff6b7a'); flash('rgba(255,80,110,.45)'); loseLife(); }
+      else if (Math.random() < .5) cheer(); else fxText('Ontweken!', '#5cf2a0');
+      kn.phase = 'back'; kn.pt = .6; $('prompt').classList.remove('on');
+    }
+  } else if (kn.phase === 'back') {
+    const k = kn.pt / .6; kn.lunge = k; cl.arm.scale.z = 1 + 1.6 * k;
+    if (kn.pt <= 0) { kn.lunge = 0; kn.phase = 'wait'; kn.pt = rnd(.5, .9); }
+  } else if (kn.phase === 'tired') {   // out of breath: claws down, a target on his face
+    g.scale.setScalar(KN_S * (1 + .03 * Math.sin(t * 7)));
+    tgt.material.opacity = Math.min(1, tgt.material.opacity + dt * 5); tgt.scale.setScalar(.9 + .12 * Math.sin(t * 9));
+    if (playing && t - inp.punchT < .3) {
+      inp.punchT = -9; kn.hits++; kn.flinch = 1; tgt.material.opacity = 0; g.scale.setScalar(KN_S);
+      sPunch(); sSqueal(); camShake(.45); flash('rgba(255,200,80,.5)'); burst(new THREE.Vector3(g.position.x, 2.4, g.position.z + 4)); updateScore();
+      if (kn.hits >= KN_N) { kn.state = 'beaten'; kn.t = 0; coins += 10; addTotal(10); fxText('Knijper verslagen!', '#5cf2a0'); say('Outstanding!', 1); sStar(); knPrompt('🦀 VERSLAGEN!', 'Knijper is verslagen!', '#5cf2a0'); return; }
+      fxText(`RAAK! ${kn.hits}/${KN_N}`, '#ffd23f'); if (Math.random() < .6) cheer();
+      kn.phase = 'wait'; kn.pt = 1.1; kn.left = kn.hits >= 3 ? 3 : 2; $('prompt').classList.remove('on');
+    } else if (kn.pt <= 0) { tgt.material.opacity = 0; g.scale.setScalar(KN_S); fxText('Te laat!', '#ff6b7a'); kn.phase = 'wait'; kn.pt = .6; kn.left = kn.hits >= 3 ? 3 : 2; $('prompt').classList.remove('on'); }
+  }
+}
+function whooshAt() { noise(.4, { vol: .35, f: 400, f2: 2000, q: .8, type: 'bandpass' }); }
 /* ================= wreck backdrop + current (levels 5 and 6) ================= */
 function wreckModel() {
   const g = new THREE.Group();
@@ -1672,6 +1777,7 @@ const LEVELS = [
   { name: 'Level 7', theme: 'Vulkaanbodem', sub: 'Vulkaanbodem — pas op voor hete stralen!', tip: '🔥 hete straal uit de wand: ga snel naar de <b>andere</b> kant!', moves: ['up', 'down', 'jet'], types: ['up', 'down', 'jet', 'jet'], dur: 35, speed: 1.5, shark: 0, th: 8, volcano: true },
   { name: 'Level 8', theme: 'Krabbenveld', sub: 'Krabbenveld — sla de krabben weg!', tip: '🦀 een krab springt op je af: STOMP hem weg!', moves: ['jet', 'punch'], types: ['jet', 'crab', 'crab', 'up', 'down'], dur: 38, speed: 1.45, shark: 0, th: 8, volcano: true },
   { name: 'Level 9', theme: 'Zwarte rokers', sub: 'Zwarte rokers — alles door elkaar, en sneller!', tip: '🔥 stralen, 🦀 krabben en 🦈 haaien: hou vol!', moves: ['up', 'down', 'jet', 'punch'], types: ['up', 'down', 'side', 'jet', 'crab'], dur: 40, speed: 1.65, shark: .2, gap: .9, th: 8, volcano: true },
+  { name: 'Eindbaas 3!', theme: 'Knijper de reuzenkrab', sub: `Knijper de reuzenkrab — ontwijk zijn scharen en stomp hem ${6} keer!`, tip: '🦀 rode schaar = ga naar de <b>andere</b> kant · 🎯 doelwit = STOMP!', moves: ['side', 'punch'], types: [], dur: 0, speed: .8, boss: 'knijper', th: 8, volcano: true },
 ];
 const MOVES = {
   far: {
@@ -1758,6 +1864,7 @@ function audio() {
   try {
     if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = muted ? 0 : 1; out.connect(ac.destination); }
     if (ac.state === 'suspended') ac.resume();
+    loadClips();
   } catch (e) {}
   return ac;
 }
@@ -1770,7 +1877,7 @@ function setMute(m) {
 /* background music: gentle chords, soft bass and an echoing arpeggio, all generated live */
 const mf = n => 440 * Math.pow(2, (n - 69) / 12);
 const PROG = { light: [[53, 57, 60, 64], [55, 59, 62, 67], [52, 55, 59, 62], [57, 60, 64, 67]], deep: [[50, 53, 57, 60], [46, 50, 53, 57], [43, 46, 50, 53], [45, 49, 52, 57]] };
-const BEAT = 60 / 88 / 2, GBEAT = 60 / 152 / 4;   // calm: eighth notes at 88 bpm; game: sixteenth notes at 152 bpm
+const BEAT = 60 / 88 / 2, GBEAT = 60 / 150 / 4;   // calm: eighth notes at 88 bpm; game: sixteenth notes at 150 bpm (hyper workout / rhythm-game style)
 let musStyle = 'calm'; try { const m = localStorage.getItem('aqua-music'); if (m === 'off' || m === 'game') musStyle = m; } catch (e) {}
 const MUS_TXT = { calm: 'Muziek: rustig 🎵', game: 'Muziek: spannend 🎮', off: 'Muziek: uit' };
 function setMusic(m) {
@@ -1787,21 +1894,24 @@ function startMusic() {
   dly.connect(dlp); dlp.connect(fb); fb.connect(dly); dlp.connect(g);
   dly.delayTime.value = musStyle === 'game' ? GBEAT * 3 : BEAT * 3;
   const nl = a.sampleRate * .4, nb = a.createBuffer(1, nl, a.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nl; i++) nd[i] = Math.random() * 2 - 1;
-  mus = { g, dly, nb, step: 0, t: a.currentTime + .15 };
+  const syn = a.createGain(); syn.connect(g);   // synth bus that 'pumps' (ducks) on every kick, like sidechain in dance music
+  mus = { g, syn, dly, nb, step: 0, t: a.currentTime + .15 };
   setInterval(schedMusic, 60);
 }
-function note(n, t, dur, { type = 'sine', vol = .1, att = .01, cut = 0, echo = 0 } = {}) {
-  const o = ac.createOscillator(), e = ac.createGain(); o.type = type; o.frequency.value = mf(n);
+function note(n, t, dur, { type = 'sine', vol = .1, att = .01, cut = 0, echo = 0, det = 0 } = {}) {
+  const o = ac.createOscillator(), e = ac.createGain(); o.type = type; o.frequency.value = mf(n); if (det) o.detune.value = det;
   e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(vol, t + att); e.gain.exponentialRampToValueAtTime(.0005, t + dur);
   o.connect(e); let node = e;
   if (cut) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; e.connect(f); node = f; }
-  node.connect(mus.g); if (echo) node.connect(mus.dly);
+  node.connect(mus.syn); if (echo) node.connect(mus.dly);
   o.start(t); o.stop(t + dur + .05);
 }
 // drums for the game music: short noise bursts and a falling sine
 function drum(t, kind, vol = 1) {
   if (kind === 'kick') { const o = ac.createOscillator(), e = ac.createGain(); o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(40, t + .11);
-    e.gain.setValueAtTime(.42 * vol, t); e.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(e).connect(mus.g); o.start(t); o.stop(t + .22); return; }
+    e.gain.setValueAtTime(.5 * vol, t); e.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(e).connect(mus.g); o.start(t); o.stop(t + .24);
+    const c = ac.createOscillator(), ce = ac.createGain(); c.type = 'square'; c.frequency.value = 1400; ce.gain.setValueAtTime(.08 * vol, t); ce.gain.exponentialRampToValueAtTime(.001, t + .012); c.connect(ce).connect(mus.g); c.start(t); c.stop(t + .02);   // punchy click
+    const d = mus.syn.gain; d.cancelScheduledValues(t); d.setValueAtTime(.25, t); d.linearRampToValueAtTime(1, t + GBEAT * 3.2); return; }
   const P = { snare: ['bandpass', 1900, .7, .17, .18], hat: ['highpass', 7500, 1, .035, .045], open: ['highpass', 6500, 1, .07, .16], crash: ['highpass', 4500, .5, .09, 1.1], clap: ['bandpass', 1200, 1.2, .14, .12] }[kind];
   const src = ac.createBufferSource(), f = ac.createBiquadFilter(), e = ac.createGain(); src.buffer = mus.nb; src.loop = true;
   f.type = P[0]; f.frequency.value = P[1]; f.Q.value = P[2];
@@ -1813,24 +1923,52 @@ function riser(t, dur) {   // whoosh that builds up into the next part
   f.type = 'bandpass'; f.Q.value = 2; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(6000, t + dur);
   e.gain.setValueAtTime(.001, t); e.gain.exponentialRampToValueAtTime(.12, t + dur); src.connect(f).connect(e).connect(mus.g); src.start(t); src.stop(t + dur + .02);
 }
-// game music: fast (152 bpm), A minor, Am - F - C - G. Galloping bass, four-on-the-floor kick, a snare roll and riser every 4 bars,
-// a crash on every new round, a punchy lead and a fast arpeggio on top. The boss levels get a darker loop
-const GPROG = { norm: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], boss: [[57, 60, 64], [58, 62, 65], [56, 59, 64], [57, 61, 64]] };
-const LEAD = [[0, 0, 2, 0, 1, 0, 3, 2], [2, 2, 1, 0, 2, 3, 2, 1], [0, 1, 2, 3, 2, 1, 2, 3], [3, 3, 2, 2, 1, 1, 0, 0]];
-const GALLOP = [12, 0, 0, 12, 0, 0, 12, 0, 12, 0, 0, 12, 0, 0, 12, 12];
+function zap(t, f0, f1, dur, vol = .05) {   // laser 'pew' sweep
+  const o = ac.createOscillator(), e = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  e.gain.setValueAtTime(vol, t); e.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(e).connect(mus.syn); e.connect(mus.dly); o.start(t); o.stop(t + dur + .02);
+}
+function hey(t, vol = .09) {   // a short shouted 'HEY!' made from a buzzy voice through vowel formants
+  const o = ac.createOscillator(), e = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(230, t); o.frequency.linearRampToValueAtTime(190, t + .18);
+  e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(vol, t + .015); e.gain.exponentialRampToValueAtTime(.001, t + .2);
+  [[600, 6], [1900, 8], [2700, 9]].forEach(([fq, q]) => { const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = fq; f.Q.value = q; o.connect(f).connect(e); });
+  const n = ac.createBufferSource(), nf = ac.createBiquadFilter(); n.buffer = mus.nb; nf.type = 'bandpass'; nf.frequency.value = 2500; n.connect(nf).connect(e);
+  e.connect(mus.g); e.connect(mus.dly); o.start(t); o.stop(t + .22); n.start(t); n.stop(t + .08);
+}
+// game music: hyper workout / rhythm-game style at 150 bpm in F major, in rounds of 12 bars:
+//   bars 0-7  DROP: four-on-the-floor kick with sidechain pump, claps, rolling 16th hats, a rolling off-beat bass,
+//             bright supersaw stabs, a catchy lead an octave up, laser zaps and shouted 'HEY!'s
+//   bars 8-11 BUILD: rising arpeggio, faster snare roll, riser and a white-noise sweep... then the crash brings the next DROP
+const GPROG = { norm: [[53, 57, 60], [48, 52, 55], [50, 53, 57], [46, 50, 53]], boss: [[50, 53, 57], [46, 50, 53], [48, 52, 55], [52, 55, 59]] };   // F C Dm Bb  (boss: Dm Bb C E)
+const HOOK = [[4, 5, 4, 3, 4, -1, 5, 6], [4, -1, 3, 2, 3, 4, 2, -1], [2, 3, 4, 3, 4, 5, 6, 5], [4, 3, 2, -1, 1, 2, 0, -1]];   // indices into the chord tones (+ octave), -1 = rest
 function schedGame() {
-  const s = mus.step, bar = Math.floor(s / 16), b = s % 16, ph = bar % 4, boss = !!(LEVELS[lvl] || {}).boss && mode === 'play';
-  const ch = (boss ? GPROG.boss : GPROG.norm)[ph], t = mus.t, play = mode === 'play', fill = ph === 3 && b >= 8;
-  if (b === 0 && ph === 0) drum(t, 'crash');
-  if (b % 4 === 0 || (fill && b % 2 === 0)) drum(t, 'kick');
-  if (b === 4 || b === 12) { drum(t, 'snare'); drum(t, 'clap', .8); }
-  if (fill && play && b >= 12) drum(t, 'snare', .35 + (b - 12) * .2);   // snare roll into the next round
-  if (fill && b === 8) riser(t, GBEAT * 8);
-  drum(t, b % 4 === 2 ? 'open' : 'hat', b % 2 ? .7 : 1);
-  note(ch[0] - 24 + GALLOP[b], t, GBEAT * .9, { type: 'sawtooth', vol: b % 4 === 0 ? .1 : .075, att: .003, cut: 900 });
-  if (b === 0) ch.forEach(n => note(n, t, GBEAT * 15, { type: 'sawtooth', vol: .018, att: .02, cut: 1600 }));
-  if (play && b % 2 === 0) { const i = LEAD[bar % 4 === 3 ? 3 : Math.floor(bar / 4) % 3][b / 2]; note(ch[i % 3] + 12 + (i === 3 ? 12 : 0), t, GBEAT * 1.4, { type: 'square', vol: .034, att: .003, cut: 3000, echo: 1 }); }
-  if (play && bar % 8 >= 4) note(ch[b % 3] + 24 + (b % 6 === 5 ? 12 : 0), t, GBEAT * .7, { type: 'triangle', vol: .02, att: .002 });   // fast sparkle on top every other round
+  const s = mus.step, bar = Math.floor(s / 16), b = s % 16, sec = bar % 12, boss = !!(LEVELS[lvl] || {}).boss && mode === 'play';
+  const ch = (boss ? GPROG.boss : GPROG.norm)[bar % 4], t = mus.t, play = mode === 'play', tone = [...ch, ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[0] + 24];
+  const drop = sec < 8, last = sec === 11 && b >= 12;
+  if (drop && sec === 0 && b === 0) { drum(t, 'crash', 1.2); hey(t, .11); }
+  if (last) { if (b === 12) zap(t, 3000, 120, GBEAT * 4, .05); mus.t += GBEAT; mus.step++; return; }   // a breath before the drop
+  if (b % 4 === 0) drum(t, 'kick', 1.15);
+  if (drop) {
+    if (b === 4 || b === 12) { drum(t, 'clap', 1.15); drum(t, 'snare', .6); }
+    drum(t, b % 4 === 2 ? 'open' : 'hat', b % 4 === 2 ? 1.1 : (b % 2 ? .45 : .7));
+    if (b % 4) note(ch[0] - 24 + (b % 4 === 3 ? 12 : 0), t, GBEAT * .9, { type: 'sawtooth', vol: .085, att: .002, cut: 1100 });   // rolling off-beat bass
+    if (b % 4 === 0) note(ch[0] - 36, t, GBEAT * 3, { type: 'sine', vol: .12, att: .003 });   // sub
+    if (b === 0 || b === 3 || b === 6 || b === 10 || b === 14)   // syncopated supersaw stabs
+      ch.forEach(n => [-14, -5, 5, 14].forEach(d => note(n + 12, t, GBEAT * 1.4, { type: 'sawtooth', vol: .013, att: .002, cut: 5200, det: d })));
+    if (play && b % 2 === 0) { const k = HOOK[(Math.floor(sec / 2)) % 4][b / 2]; if (k >= 0) { note(tone[k] + 24, t, GBEAT * 1.7, { type: 'square', vol: .03, att: .002, cut: 5000, echo: 1 }); note(tone[k] + 12, t, GBEAT * 1.5, { type: 'sawtooth', vol: .02, att: .002, cut: 3000, det: 8 }); } }
+    if (b === 14 && sec % 2 === 1) zap(t, 2400, 160, GBEAT * 2.2);
+    if (b === 12 && sec % 4 === 3) hey(t);
+    if (b === 8 && sec % 4 === 1) zap(t, 300, 2600, GBEAT * 2, .03);   // upward laser
+  } else {
+    const k = (sec - 8 + b / 16) / 4;   // 0 -> 1 through the build
+    drum(t, 'hat', .45 + k * .6);
+    const roll = sec < 10 ? (b % 4 === 0) : sec < 11 ? (b % 2 === 0) : true;   // the snare roll speeds up
+    if (roll) drum(t, 'snare', .3 + k * .8);
+    note(tone[b % 7] + 12 + Math.floor(k * 4) * 2, t, GBEAT * 1.1, { type: 'square', vol: .018 + k * .02, att: .002, cut: 1800 + 4000 * k });   // rising 16th arpeggio
+    if (b === 0) ch.forEach(n => [-10, 10].forEach(d => note(n, t, GBEAT * 15, { type: 'sawtooth', vol: .01, att: .3, cut: 900 + 3500 * k, det: d })));
+    if (b % 4 === 0) note(ch[0] - 24, t, GBEAT * 2, { type: 'sawtooth', vol: .06 + k * .03, att: .002, cut: 700 + 1500 * k });
+    if (sec === 8 && b === 0) riser(t, GBEAT * 16 * 3.8);
+    if (sec === 10 && b === 0) hey(t, .08);
+  }
   mus.t += GBEAT; mus.step++;
 }
 function schedMusic() {
@@ -1886,16 +2024,38 @@ try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch (e) {}
 function say(txt, en) {
   if (muted || !window.speechSynthesis) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt);
-    u.lang = en ? 'en-US' : 'nl-NL'; const v = en ? enVoice : nlVoice; if (v) u.voice = v; u.rate = 1.25; u.pitch = 1.6; u.volume = 1; speechSynthesis.speak(u); } catch (e) {}
+    u.lang = en ? 'en-US' : 'nl-NL'; const v = en ? enVoice : nlVoice; if (v) u.voice = v; u.rate = 1.1; u.pitch = 1.45; u.volume = 1; speechSynthesis.speak(u); } catch (e) {}
 }
 // encouragement: a mix of English and Dutch, never the same one twice in a row, and the voice only some of the time
-const CHEERS = [['Yeah!', 1], ['Come on!', 1], ['Great!', 1], ['Perfect!', 1], ['Ja!', 0], ['Ga door!', 0], ['Goed zo!', 0], ['Goed gedaan!', 0], ['Netjes!', 0], ['Kom op!', 0]];
+// announcer clips (from the clip the player sent): loaded once the audio starts, played instead of the speech voice
+const CLIPS = ['great', 'awesome', 'outstanding', 'amazing', 'good'], clipBuf = {};
+let clipsAsked = false, lastClip = '';
+function loadClips() {
+  if (clipsAsked || !ac) return; clipsAsked = true;
+  CLIPS.forEach(n => fetch(`sfx/${n}.mp3`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => { clipBuf[n] = buf; }).catch(() => {}));
+}
+function playClip() {   // returns the word it says, or '' when no clip is ready
+  const ready = CLIPS.filter(n => clipBuf[n] && n !== lastClip && (n !== 'good' || Math.random() < .3)); if (!ready.length || muted) return '';
+  const n = pick(ready); lastClip = n; const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = clipBuf[n]; g.gain.value = 1.4; src.connect(g).connect(out); src.start();
+  return n.toUpperCase() + '!';
+}
+// [on screen, spoken, english?]
+const CHEERS = [['YEAH!!', 'Yeaaah!', 1], ["LET'S GOOO!", "Let's go! Let's go!", 1], ['COME ON!!', 'Come on!', 1], ['AWESOME!', 'Awesome!', 1], ['PERFECT!', 'Perfect!', 1], ['WOOHOO!', 'Woo hoo!', 1], ['BOOM!', 'Boom!', 1],
+  ['UNSTOPPABLE!', 'Unstoppable!', 1], ['JAAA!!', 'Jaaa!', 0], ['KOM OP!!', 'Kom op!', 0], ['GA DOOR!', 'Ga door!', 0], ['WAT GOED!', 'Wat goed!', 0]];
+// a hype stinger: an air-horn "bwaa-bwaa-bwaaa" and a laser sweep
+function sHype() {
+  const a = audio(); if (!a) return;
+  [0, .13, .26].forEach((d, i) => { const len = i === 2 ? .32 : .1; [415, 418, 830].forEach(f => glide(f, f * .94, len, { type: 'sawtooth', vol: .07, delay: d })); });
+  glide(300, 2400, .35, { type: 'square', vol: .05, delay: .05 });
+}
 let lastCheer = -1, quietRun = 0;
 function cheer(forceTxt) {
   let i; do i = Math.floor(Math.random() * CHEERS.length); while (i === lastCheer); lastCheer = i;
-  const [w, en] = forceTxt ? [forceTxt, 0] : CHEERS[i];
-  fxText(w.toUpperCase(), '#5cf2a0');
-  if (Math.random() < .5 || quietRun >= 2) { quietRun = 0; say(w, en); } else quietRun++;   // speak about half the time, at least every third
+  const [w, sp, en] = forceTxt ? [forceTxt.toUpperCase(), forceTxt, 0] : CHEERS[i];
+  loadClips();
+  if (Math.random() < .7 || quietRun >= 1) { quietRun = 0;   // a voice most of the time, never twice silent: the announcer, else the speech voice
+    const said = forceTxt ? '' : playClip(); fxText(said || w, '#5cf2a0'); if (!said) say(sp, en); if (Math.random() < .35) sHype();
+  } else { quietRun++; fxText(w, '#5cf2a0'); }
 }
 const sOk = () => { beep([784, 988, 1318, 1568, 2093], .07, 'triangle', .22); sBubbles(7); };                 // pearl collected
 const sBump = () => { glide(140, 45, .35, { vol: .55 }); noise(.3, { vol: .5, f: 600, f2: 120 }); sBubbles(4); };  // bonk into a rock
@@ -1903,18 +2063,31 @@ const sZap = () => { for (let i = 0; i < 6; i++) glide(rnd(600, 1200), rnd(200, 
 const sBad = sBump;
 const sWhoosh = up => noise(.32, { vol: .22, f: up ? 350 : 1400, f2: up ? 1400 : 350, q: 1.4, type: 'bandpass' });
 // shark: teeth clacking together, a wet crunch and a low thud; louder as it gets closer
+const distCurve = (() => { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(x * 6) * .9; } return c; })();
+let noiseBuf = null;
+function noiseSrc(a) { if (!noiseBuf) { const l = a.sampleRate * 2; noiseBuf = a.createBuffer(1, l, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < l; i++) d[i] = Math.random() * 2 - 1; }
+  const s = a.createBufferSource(); s.buffer = noiseBuf; s.loop = true; return s; }
+// shark bite: teeth crunching together, the jaw slamming shut (a distorted low thump) and a wet tear
 function sBite(k = 1) {
-  noise(.03, { vol: .55 * k, f: 3200, q: 1.5, type: 'bandpass' }); noise(.025, { vol: .45 * k, f: 2400, q: 1.5, type: 'bandpass', delay: .045 });
-  noise(.14, { vol: .4 * k, f: 1100, f2: 250, delay: .03 }); glide(210, 70, .16, { type: 'triangle', vol: .45 * k, delay: .02 });
-}
-function sGrowl() {   // low, rough growl that phone speakers can still play (no deep sub-bass)
   const a = audio(); if (!a) return; const t = a.currentTime;
-  const o = a.createOscillator(), am = a.createOscillator(), ag = a.createGain(), g = a.createGain(), f = a.createBiquadFilter();
-  o.type = 'sawtooth'; o.frequency.setValueAtTime(95, t); o.frequency.linearRampToValueAtTime(130, t + .7); o.frequency.linearRampToValueAtTime(85, t + 1.2);
-  am.frequency.value = 23; ag.gain.value = .5; am.connect(ag).connect(g.gain);
-  f.type = 'lowpass'; f.frequency.value = 900; f.Q.value = 3;
-  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.5, t + .2); g.gain.exponentialRampToValueAtTime(.001, t + 1.25);
-  o.connect(f).connect(g).connect(out); o.start(t); am.start(t); o.stop(t + 1.3); am.stop(t + 1.3);
+  const sh = a.createWaveShaper(); sh.curve = distCurve; const g = a.createGain(); g.gain.value = .5 * k; sh.connect(g).connect(out);
+  const o = a.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + .18);
+  const oe = a.createGain(); oe.gain.setValueAtTime(1, t); oe.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(oe).connect(sh); o.start(t); o.stop(t + .25);
+  for (let i = 0; i < 4; i++) noise(.018, { vol: (.5 - i * .08) * k, f: rnd(2200, 4200), q: 2, type: 'bandpass', delay: i * .022 });   // cracking teeth
+  noise(.22, { vol: .35 * k, f: 1400, f2: 350, q: 1.2, type: 'bandpass', delay: .04 });   // wet tear
+}
+// shark roar: a deep, rough, breathy roar. Detuned saws with a fast jitter through distortion, plus throat noise
+function sGrowl(len = 1.3) {
+  const a = audio(); if (!a) return; const t = a.currentTime;
+  const bus = a.createGain(); bus.gain.setValueAtTime(.0001, t); bus.gain.exponentialRampToValueAtTime(.55, t + .25); bus.gain.setValueAtTime(.55, t + len * .55); bus.gain.exponentialRampToValueAtTime(.001, t + len);
+  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(700, t); lp.frequency.linearRampToValueAtTime(1500, t + len * .4); lp.frequency.linearRampToValueAtTime(600, t + len); lp.Q.value = 1.5;
+  const sh = a.createWaveShaper(); sh.curve = distCurve; sh.connect(lp); lp.connect(bus); bus.connect(out);
+  const jit = a.createOscillator(), jg = a.createGain(); jit.type = 'square'; jit.frequency.value = 31; jg.gain.value = 9;   // rough, rattling throat
+  [62, 64.5, 93].forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.3, t + len * .45); o.frequency.linearRampToValueAtTime(f * .85, t + len);
+    jit.connect(jg).connect(o.frequency); g.gain.value = i === 2 ? .25 : .4; o.connect(g).connect(sh); o.start(t); o.stop(t + len + .05); });
+  const n = noiseSrc(a), bp = a.createBiquadFilter(), ng = a.createGain(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(380, t); bp.frequency.linearRampToValueAtTime(700, t + len * .45); bp.Q.value = 1.4; ng.gain.value = .9;
+  n.connect(bp).connect(ng).connect(sh); n.start(t); n.stop(t + len + .05); jit.start(t); jit.stop(t + len + .05);
 }
 // jellyfish: an electric hiss with crackles, louder as they come closer
 function sJelly(k) {
@@ -1927,8 +2100,8 @@ function sJet(k) { noise(.18, { vol: .12 + .3 * k, f: 700 + rnd(-100, 100), q: .
 const sBurn = () => { noise(.6, { vol: .5, f: 4000, f2: 900, type: 'highpass' }); glide(500, 140, .4, { type: 'sawtooth', vol: .15 }); sBubbles(8); };
 const sPunch = () => { noise(.06, { vol: .7, f: 1800, f2: 300 }); glide(260, 60, .18, { type: 'triangle', vol: .6 }); glide(500, 1600, .25, { type: 'sine', vol: .12, delay: .08 }); };
 const sPinch = () => { sBite(1); noise(.05, { vol: .5, f: 4200, q: 2, type: 'bandpass', delay: .12 }); glide(700, 300, .2, { type: 'square', vol: .08, delay: .1 }); };
-const sShark = () => { sGrowl(); [0, .55, .95, 1.25, 1.5].forEach((d, i) => glide(i % 2 ? 46 : 44, (i % 2 ? 46 : 44) * .98, .35, { type: 'sawtooth', vol: .18, delay: d })); };   // da-dum… da-dum
-const sChomp = () => { noise(.12, { vol: .6, f: 900, f2: 200 }); noise(.12, { vol: .6, f: 900, f2: 200, delay: .16 }); glide(160, 50, .4, { vol: .5 }); };
+const sShark = () => { sGrowl(1.6); [0, .55, .95, 1.25, 1.5].forEach((d, i) => glide(i % 2 ? 46 : 44, (i % 2 ? 46 : 44) * .98, .35, { type: 'sawtooth', vol: .18, delay: d })); };   // da-dum… da-dum
+const sChomp = () => { sBite(1.4); setTimeout(() => sBite(1.1), 170); sGrowl(.7); };
 const sAlert = type => { if (type === 'shark') return; const f = { up: 880, down: 587, side: 740, mast: 660, jet: 523, crab: 988 }[type] || 700; beep([f, f], .09, 'sine', .12); };
 const sCoin = (n, big) => big ? beep([1046, 1318, 1568, 2093, 2637], .06, 'triangle', .2) : beep([1318 * Math.pow(2, Math.min(n, 12) / 24), 1976 * Math.pow(2, Math.min(n, 12) / 24)], .06, 'square', .07);
 const sStar = () => { beep([784, 1046, 1318, 1568, 2093], .09, 'triangle', .22); sBubbles(5); };
@@ -2185,16 +2358,16 @@ function showBanner() {
   $('banPrev').textContent = lvl > 0 ? prevMsg : '';
   $('banTip').innerHTML = L0.boss === 'prikkie' ? `🫧 prik ${PK_N} bellen &nbsp;·&nbsp; gouden bel = 5 punten &nbsp;·&nbsp; 🌈 regenboogbel = alles knalt &nbsp;·&nbsp; ❤ bel = leven &nbsp;·&nbsp; ⚠ niet de stekels!`
     : L0.tip ? L0.tip : L0.current ? 'De stroming duwt je opzij: stuur er tegenin!' : lvl === 0 ? '<i class="coin"></i> munt = 1 punt &nbsp;·&nbsp; 💎 paarse diamant = 5 punten &nbsp;·&nbsp; ❤ hartje = extra leven &nbsp;·&nbsp; 10 punten = ⭐ zeester' : '';
-  $('banner').hidden = false; bannerT = 3.6; setTheme(L0.th ?? (lvl > 3 ? lvl - 1 : lvl)); sLevel(); bossReset(); pkReset();
-  if (L0.boss === 'okto') bossStart(); if (L0.boss === 'prikkie') pkStart();
+  $('banner').hidden = false; bannerT = 3.6; setTheme(L0.th ?? (lvl > 3 ? lvl - 1 : lvl)); sLevel(); bossReset(); pkReset(); knReset();
+  if (L0.boss === 'okto') bossStart(); if (L0.boss === 'prikkie') pkStart(); if (L0.boss === 'knijper') knStart();
   document.body.classList.toggle('boss', !!L0.boss); updateScore();
   $('lvlName').textContent = L0.name; $('lvlTheme').textContent = L0.theme;
 }
 function startGame() {
   ['start', 'calib', 'end'].forEach(id => $(id).hidden = true); $('hud').hidden = false;
   document.body.classList.add('playing'); document.body.classList.remove('menu', 'showtools', 'toolsopen', 'infoopen');
-  mode = 'play'; lvl = bossOnly === 'prikkie' ? PK_IDX : bossOnly ? BOSS_IDX : devStart; lvlT = 0; ok = 0; total = 0; nextGap = 26;
-  coins = 0; lvlCoins = 0; lvlStars = []; lives = 3; bossBeaten = false; pkBeaten = false; drawHearts(); bossReset(); pkReset();
+  mode = 'play'; lvl = bossOnly === 'prikkie' ? PK_IDX : bossOnly === 'knijper' ? KN_IDX : bossOnly ? BOSS_IDX : devStart; lvlT = 0; ok = 0; total = 0; nextGap = 26;
+  coins = 0; lvlCoins = 0; lvlStars = []; lives = 3; bossBeaten = false; pkBeaten = false; knBeaten = false; drawHearts(); bossReset(); pkReset(); knReset();
   obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; });
   updateScore(); showBanner();
   if (!bossOnly) spawnTrail(-40);   // something to grab straight away
@@ -2210,21 +2383,21 @@ function finish(over) {
   mode = 'end'; $('hud').hidden = true; $('prompt').classList.remove('on'); $('banner').hidden = true;
   if (over && !LEVELS[lvl].boss) lvlStars.push({ l: LEVELS[lvl].name, n: starCount() });
   const pkPopped = pk.popped, dodged = bs_.dodged;
-  bossReset(); pkReset(); document.body.classList.remove('boss'); $('cur').hidden = true;
+  const knHits = kn.hits; bossReset(); pkReset(); knReset(); document.body.classList.remove('boss'); $('cur').hidden = true;
   const st = lvlStars.reduce((a, b) => a + b.n, 0);
   $('endTitle').textContent = over ? 'Game over!' : 'Goed gezwommen!';
   $('endPts').innerHTML = `<i class="coin"></i> ${coins} ${coins === 1 ? 'punt' : 'punten'}`;
-  $('endScore').innerHTML = `${st} van de ${LEVELS.filter(l => !l.boss).length * 5} zeesterren${bossBeaten ? ' · Okto verslagen! 🐙' : ''}${pkBeaten ? ' · Prikkie verslagen! 🐡' : ''}<br>` +
+  $('endScore').innerHTML = `${st} van de ${LEVELS.filter(l => !l.boss).length * 5} zeesterren${bossBeaten ? ' · Okto verslagen! 🐙' : ''}${pkBeaten ? ' · Prikkie verslagen! 🐡' : ''}${knBeaten ? ' · Knijper verslagen! 🦀' : ''}<br>` +
     lvlStars.map(o => `${o.l}: ${'★'.repeat(o.n)}${'☆'.repeat(5 - o.n)}`).join(' &nbsp; ');
   const nx = CHARS.find(c => !unlocked(c));
   $('endTotal').innerHTML = (newUnlocks.length ? `🎉 Nieuw vrijgespeeld: <b>${newUnlocks.join(' en ')}</b>! Kies hem op het startscherm.<br>` : '') +
     `Totaal: <b>${totalPts}</b> punten` + (nx ? ` · nog ${nx.cost - totalPts} tot de ${nx.name}` : '');
   newUnlocks = []; drawChars();
   if (bossOnly) {
-    const won = bossOnly === 'okto' ? bossBeaten : bossOnly === 'prikkie' ? pkBeaten : bossBeaten && pkBeaten;
-    $('endTitle').textContent = won ? (bossOnly === 'okto' ? 'Okto verslagen! 🐙' : bossOnly === 'prikkie' ? 'Prikkie verslagen! 🐡' : 'Allebei verslagen! 🐙🐡') : 'Game over!';
+    const won = bossOnly === 'okto' ? bossBeaten : bossOnly === 'prikkie' ? pkBeaten : bossOnly === 'knijper' ? knBeaten : bossBeaten && pkBeaten;
+    $('endTitle').textContent = won ? (bossOnly === 'okto' ? 'Okto verslagen! 🐙' : bossOnly === 'prikkie' ? 'Prikkie verslagen! 🐡' : bossOnly === 'knijper' ? 'Knijper verslagen! 🦀' : 'Allebei verslagen! 🐙🐡') : 'Game over!';
     const okLine = `Okto: ${bossBeaten ? BOSS_N : dodged} van de ${BOSS_N} aanvallen ontweken`, pkLine = `Prikkie: ${pkBeaten ? PK_N : pkPopped} van de ${PK_N} bellen geprikt`;
-    $('endScore').innerHTML = bossOnly === 'okto' ? okLine : bossOnly === 'prikkie' ? pkLine : okLine + '<br>' + (bossBeaten ? pkLine : '');
+    $('endScore').innerHTML = bossOnly === 'knijper' ? `Knijper: ${knBeaten ? KN_N : knHits} van de ${KN_N} keer geraakt` : bossOnly === 'okto' ? okLine : bossOnly === 'prikkie' ? pkLine : okLine + '<br>' + (bossBeaten ? pkLine : '');
   }
   $('end').hidden = false;
   over ? [392, 330, 262, 196].forEach((f, i) => setTimeout(() => beep([f], .22, 'triangle', .18), i * 220)) : beep([523, 659, 784, 1046, 1318], .12, 'triangle', .2);
@@ -2250,13 +2423,14 @@ function updCrab(o, t, dt, speed, playing) {
 }
 function sharkMiss(o) { return Math.abs(pl.x - o.g.position.x) > 1.9 || Math.abs(pl.y + SH_DY - o.g.position.y) > 1.05; }
 /* ================= coins, stars, lives ================= */
-let coins = 0, lvlCoins = 0, lvlStars = [], lives = 3, livesOn = true, bossBeaten = false, pkBeaten = false, prevMsg = '';
+let coins = 0, lvlCoins = 0, lvlStars = [], lives = 3, livesOn = true, bossBeaten = false, pkBeaten = false, knBeaten = false, prevMsg = '';
 try { livesOn = localStorage.getItem('aqua-lives') !== 'off'; } catch (e) {}
 const PER_STAR = 10, NSTAR = 5;
 const starCount = () => Math.min(NSTAR, Math.floor(lvlCoins / PER_STAR));
 $('stars').innerHTML = Array.from({ length: NSTAR }, () => '<div class="st"><b></b></div>').join('');
 function updateScore() {
   if (LEVELS[lvl] && LEVELS[lvl].boss === 'okto' && mode === 'play') { $('scoreTxt').textContent = `Ontweken ${bs_.dodged} / ${BOSS_N}`; return; }
+  if (LEVELS[lvl] && LEVELS[lvl].boss === 'knijper' && mode === 'play') { $('scoreTxt').textContent = `🦀 Raak ${kn.hits} / ${KN_N}`; return; }
   if (LEVELS[lvl] && LEVELS[lvl].boss === 'prikkie' && mode === 'play') { $('scoreTxt').textContent = `🫧 ${pk.popped} / ${PK_N}`; $('pkFill').style.width = ((1 - pk.popped / PK_N) * 100) + '%'; return; }
   $('scoreTxt').textContent = `${lvlCoins} / ${PER_STAR * NSTAR}`;
   [...$('stars').children].forEach((el, i) => {
@@ -2281,7 +2455,7 @@ function loseLife() {
 function drawLivesBtn() { $('livesBtn').textContent = livesOn ? 'Levens: aan ❤❤❤' : 'Levens: uit (oneindig)'; }
 drawLivesBtn();
 let bossOnly = false, devStart = 0;   // developer links: bossOnly = 'okto' or 'prikkie'; devStart = the level to start at (volcano)
-const BOSS_IDX = LEVELS.findIndex(l => l.boss === 'okto'), PK_IDX = LEVELS.findIndex(l => l.boss === 'prikkie'), VOLC_IDX = LEVELS.findIndex(l => l.volcano);
+const BOSS_IDX = LEVELS.findIndex(l => l.boss === 'okto'), PK_IDX = LEVELS.findIndex(l => l.boss === 'prikkie'), VOLC_IDX = LEVELS.findIndex(l => l.volcano), KN_IDX = LEVELS.findIndex(l => l.boss === 'knijper');
 $('livesBtn').onclick = () => { livesOn = !livesOn; try { localStorage.setItem('aqua-lives', livesOn ? 'on' : 'off'); } catch (e) {} drawLivesBtn(); audio(); sBlub(); };
 
 // 3D pickups: gold coins (1), purple gems (5), hearts (+1 life)
@@ -2379,7 +2553,7 @@ function update(dt, t) {
   for (const o of obs) {
     if (o.type === 'shark') { // steady diagonal run from the side, so it is always visible coming in
       o.g.position.z += SH_VZ * dt; o.g.position.x += o.vx * dt;
-      o.g.rotation.y = Math.atan2(o.vx, SH_VZ); o.g.rotation.z = Math.sin(t * 3) * .06;
+      o.g.rotation.y = Math.atan2(o.vx, SH_VZ); o.g.rotation.z = Math.sin(t * 3) * .06; if (SHARK_BASE) SHARK_BASE.userData.bend.value = Math.sin(t * 6) * .3;
       const z = o.g.position.z, jaw = o.g.userData.jaw;   // jaws open wide as it gets close, then SNAP
       const open = z < -1.2 ? THREE.MathUtils.smoothstep(z, -16, -5) * (.75 + Math.sin(t * 9) * .08) : Math.max(0, (jaw.rotation.x ? -jaw.rotation.x : 0) - dt * 9);
       jaw.rotation.x = -open;
@@ -2411,11 +2585,11 @@ function update(dt, t) {
   else if (playing && next && bannerT <= 0) { const [a, b, c] = PROMPTS[camMode][next.type]; if (pr.dataset.k !== next.type + next.g.id) { pr.dataset.k = next.type + next.g.id; sAlert(next.type); pr.innerHTML = `${next.type === 'jet' ? (next.side > 0 ? '⬅ ' + a : a + ' ➡') : next.type === 'crab' ? '🦀 ' + a + ' 👊' : next.type === 'shark' ? (next.side < 0 ? '⬅ ' + a : a + ' ➡') : next.type === 'mast' ? a + (next.side > 0 ? ' ↗ ↙' : ' ↖ ↘') : a}<small>${b}</small>`; pr.style.color = c; } pr.classList.add('on'); }
   else pr.classList.remove('on');
 
-  if (playing && (L0.boss ? (L0.boss === 'okto' ? bs_.state : pk.state) === 'gone' : lvlT > L0.dur + 3.6 && obs.length === 0 && !items.some(i => i.on))) {
-    if (L0.boss === 'okto') { bossBeaten = true; prevMsg = 'Okto is verslagen! 🐙'; } else if (L0.boss) { pkBeaten = true; prevMsg = 'Prikkie is verslagen! 🐡'; } else { const n = starCount(); lvlStars.push({ l: L0.name, n }); prevMsg = `${L0.name}: ${'★'.repeat(n)}${'☆'.repeat(5 - n)}`; }
+  if (playing && (L0.boss ? (L0.boss === 'okto' ? bs_.state : L0.boss === 'knijper' ? kn.state : pk.state) === 'gone' : lvlT > L0.dur + 3.6 && obs.length === 0 && !items.some(i => i.on))) {
+    if (L0.boss === 'okto') { bossBeaten = true; prevMsg = 'Okto is verslagen! 🐙'; } else if (L0.boss === 'knijper') { knBeaten = true; prevMsg = 'Knijper is verslagen! 🦀'; } else if (L0.boss) { pkBeaten = true; prevMsg = 'Prikkie is verslagen! 🐡'; } else { const n = starCount(); lvlStars.push({ l: L0.name, n }); prevMsg = `${L0.name}: ${'★'.repeat(n)}${'☆'.repeat(5 - n)}`; }
     lvl++; lvlT = 0; lvlCoins = 0; if (bossOnly === 'both' && L0.boss === 'okto') lvl = PK_IDX;
     updateScore(); if (lvl >= LEVELS.length || (bossOnly && L0.boss && !(bossOnly === 'both' && L0.boss === 'okto'))) finish(); else { nextGap = 22; showBanner(); } }
-  updateBoss(dt, t, playing); updatePk(dt, t, playing); updateWorldFx(dt, t, speed, L0, playing);
+  updateBoss(dt, t, playing); updatePk(dt, t, playing); updateKn(dt, t, playing); updateWorldFx(dt, t, speed, L0, playing);
 
   // player motion
   let ty = 1.6, tx = playing ? inp.lane * LX : 0;
@@ -2502,6 +2676,7 @@ const go = (boss, start) => { bossOnly = boss || false; devStart = start || 0; s
 $('goPlay').onclick = () => go(false);
 $('boss1').onclick = e => { e.preventDefault(); go('okto'); };
 $('boss2').onclick = e => { e.preventDefault(); go('prikkie'); };
+$('boss3').onclick = e => { e.preventDefault(); go('knijper'); };
 $('volc').onclick = e => { e.preventDefault(); go(false, VOLC_IDX); };
 const MODE_TXT = { far: ['Modus: Ver weg 🧍', 'Ver weg · stuur met je hele lichaam'], near: ['Modus: Dichtbij ✋', 'Dichtbij · stuur met één hand'], touch: ['Modus: Swipen 👆', 'Swipen · veeg over het scherm, zonder camera'] };
 function drawModeBtn() { $('modeBtn').textContent = MODE_TXT[camMode][0]; $('goSub').textContent = MODE_TXT[camMode][1]; }
@@ -2509,7 +2684,7 @@ $('modeBtn').onclick = () => { setCamMode({ far: 'near', near: 'touch', touch: '
 drawModeBtn();
 function goHome() {
   mode = 'start'; ['end', 'calib', 'banner'].forEach(id => $(id).hidden = true); $('hud').hidden = true; $('prompt').classList.remove('on');
-  obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; }); bossReset(); pkReset(); $('cur').hidden = true;
+  obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; }); bossReset(); pkReset(); knReset(); $('cur').hidden = true;
   document.body.classList.remove('playing', 'showtools', 'boss', 'toolsopen', 'infoopen'); document.body.classList.add('menu');
   drawChars(); $('start').hidden = false;
 }
@@ -2522,7 +2697,7 @@ setMute(muted);
 $('again').onclick = restart;
 
 $('status').textContent = camMode === 'touch' ? 'Klaar! Druk op Start.' : 'Camera en bewegingsherkenning laden…';
-window.duik = { spawn, inp, setCamMode, setHandLm: v => { handLm = v; }, setPoseLm: v => { landmarker = v; }, items: () => items.filter(i => i.on && !i.got).map(i => [i.kind, i.m.position.x, i.y, i.m.position.z]), attack: k => attack(k), bossHold: () => { bs_.next = 1e9; }, goLevel: n => { lvl = n; lvlT = 0; obs.forEach(o => o.g.visible = false); obs = []; showBanner(); }, pk: () => ({ state: pk.state, popped: pk.popped, act: pk.pool.filter(e => e.on && !e.hit).map(e => [e.kind, +e.m.position.x.toFixed(2), +e.m.position.y.toFixed(2), +e.m.position.z.toFixed(1)]) }), pkPop: n => { pk.popped = n; updateScore(); }, cur: () => cur.v, boss: () => ({ state: bs_.state, dodged: bs_.dodged, aims: bs_.volleys.filter(v => !v.done).flatMap(v => v.parts.map(p => [p.x, p.y])) }), state: () => ({ mode, lvl, coins, lvlCoins, lives, livesOn, items: items.filter(i => i.on).length, pl: [pl.x, pl.y] }), obsInfo: () => obs.map(o => [o.type, o.g.visible, o.g.position.toArray().map(v => +v.toFixed(1)), o.g.children.length]) };
+window.duik = { kn: () => kn, spawn, inp, setCamMode, setHandLm: v => { handLm = v; }, setPoseLm: v => { landmarker = v; }, items: () => items.filter(i => i.on && !i.got).map(i => [i.kind, i.m.position.x, i.y, i.m.position.z]), attack: k => attack(k), bossHold: () => { bs_.next = 1e9; }, goLevel: n => { lvl = n; lvlT = 0; obs.forEach(o => o.g.visible = false); obs = []; showBanner(); }, pk: () => ({ state: pk.state, popped: pk.popped, act: pk.pool.filter(e => e.on && !e.hit).map(e => [e.kind, +e.m.position.x.toFixed(2), +e.m.position.y.toFixed(2), +e.m.position.z.toFixed(1)]) }), pkPop: n => { pk.popped = n; updateScore(); }, cur: () => cur.v, boss: () => ({ state: bs_.state, dodged: bs_.dodged, aims: bs_.volleys.filter(v => !v.done).flatMap(v => v.parts.map(p => [p.x, p.y])) }), state: () => ({ mode, lvl, coins, lvlCoins, lives, livesOn, items: items.filter(i => i.on).length, pl: [pl.x, pl.y] }), obsInfo: () => obs.map(o => [o.type, o.g.visible, o.g.position.toArray().map(v => +v.toFixed(1)), o.g.children.length]) };
 document.body.classList.toggle('touch', camMode === 'touch');
 if (camMode !== 'touch') initPose();
 requestAnimationFrame(loop);
