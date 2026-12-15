@@ -161,8 +161,8 @@ body.pk #score .coin{display:none}
   <div class="modes"><button id="goPlay" type="button">Start<small id="goSub"></small></button></div>
   <p id="total" class="txt"></p>
   <div id="chars"></div>
-  <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a></div>
-  <p class="ver">Versie 29</p>
+  <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a> <a href="#" id="volc">▶ Vulkaan (level 7)</a></div>
+  <p class="ver">Versie 30</p>
 </div>
 <div id="calib" class="overlay" hidden>
   <h2 id="calTitle" class="txt">Ga klaarstaan</h2>
@@ -308,7 +308,18 @@ const floorGeo = new THREE.PlaneGeometry(170, 290, 120, 160); floorGeo.rotateX(-
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), side = Math.max(0, Math.abs(x) - 4);
     p.setY(i, Math.sin(x * .25) * .25 + Math.cos(z * .21 + x * .1) * .2 + side * side * .006 + Math.sin(x * .9 + z * .7) * .05); }
   floorGeo.computeVertexNormals(); }
-const floor = new THREE.Mesh(floorGeo, underwater(new THREE.MeshStandardMaterial({ map: sandTex, roughness: 1, color: 0xffffff }), { rim: 0, key: 'floor' }));
+// glowing lava cracks for the volcano levels: an emissive map on the same floor, switched on by the theme
+const lavaTex = canvasTex(512, (g, s) => {
+  g.fillStyle = '#000'; g.fillRect(0, 0, s, s); g.lineCap = g.lineJoin = 'round';
+  for (let i = 0; i < 22; i++) {
+    let x = Math.random() * s, y = Math.random() * s, a = Math.random() * TAU; const pts = [[x, y]];
+    for (let k = 0; k < 9; k++) { a += rnd(-.9, .9); x += Math.cos(a) * rnd(14, 34); y += Math.sin(a) * rnd(14, 34); pts.push([x, y]); }
+    for (const [w, col, blur] of [[rnd(5, 9), '#ff4a08', 18], [rnd(2, 3.5), '#ffb030', 6], [1, '#fff3b0', 0]]) {
+      g.strokeStyle = col; g.lineWidth = w; g.shadowColor = '#ff5a10'; g.shadowBlur = blur; g.beginPath(); pts.forEach(([px, py], k) => k ? g.lineTo(px, py) : g.moveTo(px, py)); g.stroke();
+    }
+  }
+}, [14, 24]);
+const floor = new THREE.Mesh(floorGeo, underwater(new THREE.MeshStandardMaterial({ map: sandTex, roughness: 1, color: 0xffffff, emissiveMap: lavaTex, emissive: 0xff6a20, emissiveIntensity: 0 }), { rim: 0, key: 'floor' }));
 floor.position.z = -110; scene.add(floor);
 
 /* ================= geometry builders ================= */
@@ -1017,6 +1028,43 @@ sparks.frustumCulled = false; scene.add(sparks); let spT = 9;
 function burst(p) { spT = 0; for (let i = 0; i < SPK; i++) { spPos.set([p.x, p.y, p.z], i * 3); spVel[i] = new THREE.Vector3(rnd(-1, 1), rnd(-.5, 1.5), rnd(-1, 1)).normalize().multiplyScalar(rnd(2, 5)); } }
 
 /* ================= obstacles ================= */
+// volcano: a crab with a bumpy shell, two big claws, eight legs and eyes on stalks. Faces +z (towards you)
+const crabMat = M({ color: 0xd9502c, roughness: .45, emissive: 0x2a0600 }, { key: 'crab' });
+const crabDark = M({ color: 0x5a1c10, roughness: .5 }, { key: 'crabD' });
+const crabTip = M({ color: 0x2a1410, roughness: .4 }, { key: 'crabT' });
+function crabModel() {
+  const g = new THREE.Group(), legs = [], claws = [];
+  const shell = new THREE.SphereGeometry(1, 30, 16), sp = shell.attributes.position;
+  for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i);
+    const b = 1 + .05 * Math.sin(x * 9) * Math.sin(z * 8) + (z > .3 ? .08 * Math.abs(Math.sin(x * 6)) : 0);   // bumps, and a jagged front edge
+    sp.setXYZ(i, x * 1.25 * b, (y > 0 ? y * .55 : y * .3) * b, z * .95 * b); }
+  shell.computeVertexNormals(); g.add(new THREE.Mesh(shell, crabMat));
+  for (let i = -3; i <= 3; i++) { const sk = new THREE.Mesh(new THREE.ConeGeometry(.07, .22, 6), crabMat); sk.position.set(i * .3, .12, .9 - Math.abs(i) * .05); sk.rotation.x = 1.3; g.add(sk); }   // spikes along the front
+  [-1, 1].forEach(sd => {
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .4, 6), crabMat); st.position.set(sd * .28, .5, .7); st.rotation.x = .3; g.add(st);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(.1, 12, 8), crabTip); eye.position.set(sd * .28, .72, .78); g.add(eye);
+    for (let k = 0; k < 4; k++) {   // legs: two segments, bending down to the floor
+      const leg = new THREE.Group(); leg.position.set(sd * 1.05, -.05, .35 - k * .32); leg.rotation.y = sd * (-.25 + k * .22);
+      const a = new THREE.Mesh(new THREE.CylinderGeometry(.07, .09, .9, 6).translate(0, -.45, 0), crabMat); a.rotation.z = sd * 2.1; leg.add(a);
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(.035, .07, .9, 6).translate(0, -.45, 0), crabDark); b.position.set(sd * .78, .44, 0); b.rotation.z = sd * .45; leg.add(b);
+      g.add(leg); legs.push(leg);
+    }
+    const arm = new THREE.Group(); arm.position.set(sd * .85, .05, .75); g.add(arm);   // claw arm reaching forward
+    const up = new THREE.Mesh(new THREE.CylinderGeometry(.11, .14, .8, 8).translate(0, .4, 0), crabMat); up.rotation.set(1.2, 0, -sd * .5); arm.add(up);
+    const claw = new THREE.Group(); claw.position.set(sd * .32, .3, .72); arm.add(claw);
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(.42, 18, 12), crabMat); palm.scale.set(.85, .7, 1.2); claw.add(palm);
+    const fixd = new THREE.Mesh(new THREE.ConeGeometry(.14, .75, 8).translate(0, .37, 0), crabTip); fixd.rotation.x = 1.45; fixd.position.set(0, -.08, .35); claw.add(fixd);
+    const top = new THREE.Group(); top.position.set(0, .12, .3); claw.add(top);
+    const fing = new THREE.Mesh(new THREE.ConeGeometry(.12, .7, 8).translate(0, .35, 0), crabTip); fing.rotation.x = 1.7; top.add(fing);
+    claws.push({ arm, claw, top, sd });
+  });
+  g.userData = { legs, claws }; return g;
+}
+// a flame-coloured streak texture for the hot water jets
+const jetTex = canvasTex(128, (g, s) => { const r = g.createLinearGradient(0, 0, 0, s); r.addColorStop(0, 'rgba(255,240,180,0)'); r.addColorStop(.15, 'rgba(255,220,120,.95)'); r.addColorStop(.6, 'rgba(255,120,30,.7)'); r.addColorStop(1, 'rgba(255,60,10,0)'); g.fillStyle = r; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(255,255,220,${rnd(.1, .4)})`; g.fillRect(Math.random() * s, Math.random() * s, rnd(2, 5), rnd(10, 30)); } });
+const jetMat = new THREE.MeshBasicMaterial({ map: jetTex, color: 0xffb070, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+const ventRockMat = M({ color: 0x2a2220, roughness: .95, flatShading: true, emissive: 0x3a0e02 }, { key: 'vrock' });
 const jellyMat = new THREE.MeshStandardMaterial({ color: 0xff8fd8, emissive: 0xff4fc0, emissiveIntensity: HI ? 1.4 : 1, transparent: true, opacity: .8, roughness: .2, side: THREE.DoubleSide });
 const tentMat = underwater(new THREE.MeshStandardMaterial({ color: 0xffc2ee, emissive: 0xff70d0, emissiveIntensity: .9, transparent: true, opacity: .7 }), { sway: -.05, caustics: 0, key: 'tent' });
 const woodTex = canvasTex(256, (g, s) => { g.fillStyle = '#9a6e44'; g.fillRect(0, 0, s, s); for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(${rnd(20, 60) | 0},${rnd(12, 35) | 0},5,${rnd(.2, .6)})`; g.lineWidth = rnd(1, 4); g.beginPath(); const y = rnd(0, s); g.moveTo(0, y); g.bezierCurveTo(s * .3, y + rnd(-8, 8), s * .7, y + rnd(-8, 8), s, y); g.stroke(); } for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(90,140,90,${rnd(.1, .35)})`; g.beginPath(); g.arc(rnd(0, s), rnd(0, s), rnd(3, 14), 0, TAU); g.fill(); } });
@@ -1057,6 +1105,21 @@ function makeObstacle(type) {
     for (let i = 0; i < 9; i++) { const b = new THREE.Mesh(GEO.pebble, MAT.rock); b.scale.setScalar(rnd(.08, .16)); b.position.set(rnd(-5, 5), rnd(-.2, .25), rnd(.15, .3)); beam.add(b); }
     for (let i = 0; i < 4; i++) { const k = new THREE.Mesh(GEO.kelp, MAT.kelp); k.scale.set(.6, .18, .6); k.rotation.z = Math.PI; k.position.set(-4 + i * 2.3, -.1, 0); beam.add(k); }
     [-1, 1].forEach(sd => { const r = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, 5, 4), ropeMat); r.position.set(sd * 3.6, -2, -.2); r.rotation.z = sd * .5; beam.add(r); });
+  } else if (type === 'jet') { // hot water jet from the right wall (the group is turned around for the left): get to the other side
+    const parts = []; for (let i = 0; i < 5; i++) { const r = rockGeo(1, .3); r.scale(rnd(1.1, 1.5), 1.1, rnd(1.1, 1.5)); r.translate(rnd(-.2, .2), .4 + i * 1.1, rnd(-.2, .2)); parts.push(r); }
+    const rock = new THREE.Mesh(mergeGeometries(parts), ventRockMat); rock.position.x = 6.6; g.add(rock);
+    const fl = [];
+    for (const y of [.75, 2.2, 3.65]) for (const [w, len, op] of [[1.45, 8.6, .7], [.75, 7.6, 1], [.35, 6.8, 1]]) {
+      const c = new THREE.Mesh(new THREE.ConeGeometry(w, len, 16, 1, true).translate(0, len / 2, 0), jetMat.clone()); c.material.opacity = op;
+      c.rotation.z = Math.PI / 2; c.position.set(5.9, y, 0); g.add(c); fl.push(c);
+    }
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(1.4, 12, 8), new THREE.MeshBasicMaterial({ map: dotTex, color: 0xff6020, transparent: true, opacity: .6, blending: THREE.AdditiveBlending, depthWrite: false })); glow.position.set(6.2, 2.2, 0); glow.scale.set(1, 2.2, 1); g.add(glow);
+    const sp = [];   // glowing blobs along the jet, so it reads as one thick, hot beam
+    for (const y of [.75, 2.2, 3.65]) for (let i = 0; i < 7; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: i < 2 ? 0xffe0a0 : 0xff7a2a, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      m.position.set(5.6 - i * 1.05, y, 0); m.userData.s = 2.4 - i * .18; m.userData.ph = Math.random() * TAU; g.add(m); sp.push(m); }
+    g.userData.fl = fl; g.userData.sp = sp;
+  } else if (type === 'crab') { // a crab leaps at you: punch it away
+    const c = crabModel(); c.scale.setScalar(1.9); g.add(c); g.userData.crab = c;
   } else if (type === 'shark') { // shark comes straight at you: swim away from it
     const sh = makeShark(true); sh.rotation.y = Math.PI; sh.scale.setScalar(2); g.add(sh); g.userData.jaw = sh.userData.jaw;
   } else { // rock pillar in the middle: swim around it
@@ -1067,7 +1130,7 @@ function makeObstacle(type) {
   }
   g.visible = false; scene.add(g); return g;
 }
-const pool = { up: [], down: [], side: [], shark: [], mast: [] };
+const pool = { up: [], down: [], side: [], shark: [], mast: [], jet: [], crab: [] };
 for (const t in pool) for (let i = 0; i < 3; i++) pool[t].push(makeObstacle(t));
 let obs = [];
 function spawn(type) {
@@ -1078,6 +1141,8 @@ function spawn(type) {
     o.side = Math.random() < .5 ? -1 : 1; o.tx = THREE.MathUtils.clamp(pl.x, -LX, LX);
     g.position.set(o.side * 26, 1.6 + SH_DY, -SH_Z0); o.vx = (o.tx - o.side * 26) / (SH_Z0 / SH_VZ); sShark();
   }
+  if (type === 'jet') { o.side = Math.random() < .5 ? -1 : 1; g.rotation.y = o.side > 0 ? 0 : Math.PI; }
+  if (type === 'crab') { o.fly = 0; g.rotation.set(0, 0, 0); g.position.set(rnd(-1.5, 1.5), .35, -100); }
   if (type === 'mast') { o.side = Math.random() < .5 ? -1 : 1; g.userData.beam.rotation.z = -o.side * MAST_A; g.userData.beam.scale.x = 1; g.userData.sail.position.z = 0; }
   obs.push(o); return o;
 }
@@ -1537,7 +1602,28 @@ const streakMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: tr
 const streakGeo = new THREE.PlaneGeometry(1.8, .035);
 const streaks = Array.from({ length: HI ? 70 : 40 }, () => { const m = new THREE.Mesh(streakGeo, streakMat); m.position.set(rnd(-14, 14), rnd(.3, 7), rnd(-45, 6)); m.scale.x = rnd(.6, 1.6); m.visible = false; scene.add(m); return m; });
 const cur = { v: 0, to: 0, t: 3 };
+function smokerModel() {   // a black smoker: a lumpy rock chimney, glowing at the top, puffing dark smoke
+  const g = new THREE.Group(), parts = [], hgt = rnd(4, 8);
+  for (let i = 0; i < 6; i++) { const r = rockGeo(1, .32); const w = 1.4 - i * .14; r.scale(w, .9, w); r.translate(rnd(-.15, .15), i * hgt / 6, rnd(-.15, .15)); parts.push(r); }
+  g.add(new THREE.Mesh(mergeGeometries(parts), ventRockMat));
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(.8, 10, 8), new THREE.MeshBasicMaterial({ map: dotTex, color: 0xff7a2a, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glow.position.y = hgt + .2; g.add(glow);
+  const puffs = Array.from({ length: 6 }, (_, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.6, 10, 8), new THREE.MeshBasicMaterial({ color: 0x1a1412, transparent: true, opacity: .5, depthWrite: false })); m.userData.k = i / 6; g.add(m); return m; });
+  g.userData = { hgt, puffs }; g.visible = false; scene.add(g); return g;
+}
+const smokers = Array.from({ length: HI ? 8 : 6 }, (_, i) => { const m = smokerModel(); m.userData.side = i % 2 ? 1 : -1; m.position.set(m.userData.side * rnd(7, 15), -.3, -10 - i * 16); return m; });
+const emberPos = new Float32Array((HI ? 160 : 90) * 3);
+for (let i = 0; i < emberPos.length; i += 3) { emberPos[i] = rnd(-16, 16); emberPos[i + 1] = rnd(0, 9); emberPos[i + 2] = rnd(-60, 8); }
+const emberGeo = new THREE.BufferGeometry(); emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+const embers = new THREE.Points(emberGeo, new THREE.PointsMaterial({ map: dotTex, color: 0xff8a3a, size: .28, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false }));
+embers.visible = false; scene.add(embers);
 function updateWorldFx(dt, t, speed, L0, playing) {
+  const vo = !!L0.volcano; embers.visible = vo;
+  smokers.forEach(m => { m.visible = vo; if (!vo) return; m.position.z += speed * dt * .8; if (m.position.z > 20) { m.position.z -= 128; m.position.x = m.userData.side * rnd(7, 15); }
+    const { hgt, puffs } = m.userData; puffs.forEach(p => { const k = (p.userData.k + t * .18) % 1; p.position.set(Math.sin(k * 6 + m.position.x) * .5 * k, hgt + .4 + k * 6, 0); p.scale.setScalar(.5 + k * 2.2); p.material.opacity = .55 * (1 - k); }); });
+  if (vo) { for (let i = 0; i < emberPos.length; i += 3) { emberPos[i + 1] += dt * (.6 + (i % 7) * .12); emberPos[i + 2] += speed * dt * .9; emberPos[i] += Math.sin(t * 2 + i) * dt * .3;
+      if (emberPos[i + 1] > 9 || emberPos[i + 2] > 8) { emberPos[i] = rnd(-16, 16); emberPos[i + 1] = rnd(0, 1); emberPos[i + 2] = rnd(-60, -10); } }
+    emberGeo.attributes.position.needsUpdate = true; }
   wrecks.forEach(w => { w.visible = !!L0.wreck; if (!w.visible) return; w.position.z += speed * dt * .7; if (w.position.z > 25) { w.position.z -= 110; w.position.x = w.userData.side * rnd(12, 16); } });
   const on = !!L0.current && playing;
   if (on) { cur.t -= dt; if (cur.t <= 0) { cur.to = cur.to ? 0 : pick([-1, 1]); cur.t = cur.to ? rnd(4, 6) : rnd(1.5, 2.5); } } else { cur.to = 0; }
@@ -1572,6 +1658,7 @@ const THEMES = [
   { fog: 0x2e5a4a, top: 0x9fd8b0, deep: 0x0b2219, dens: .032, hemi: 1.2, caus: .7 },   // shipwreck: murky green
   { fog: 0x1aa0c8, top: 0xb8f4ff, deep: 0x05406a, dens: .024, hemi: 1.6, caus: 1.1 },  // rapids: bright, fast water
   { fog: 0x1f8f86, top: 0xbfffe8, deep: 0x053a46, dens: .018, hemi: 1.6, caus: 1 },    // Prikkie's bubble garden
+  { fog: 0x3a160c, top: 0xff8a4a, deep: 0x0d0403, dens: .03, hemi: 1.05, caus: .25, lava: 1 },   // volcano: dark, red-orange glow
 ];
 const LEVELS = [
   { name: 'Level 1', theme: 'Koraalrif', moves: ['swim', 'up'], types: ['up'], dur: 30, speed: 1 },
@@ -1582,6 +1669,9 @@ const LEVELS = [
   { name: 'Level 5', theme: 'Scheepswrak', sub: 'Scheepswrak — pas op voor omgevallen masten en haaien!', moves: ['up', 'down', 'side'], types: ['up', 'down', 'side', 'mast', 'mast'], dur: 35, speed: 1.45, shark: .3, th: 5, wreck: true },
   { name: 'Level 6', theme: 'Stroomversnelling', sub: 'Stroomversnelling — de stroming duwt je opzij, stuur terug!', moves: ['up', 'down', 'side'], types: ['up', 'down', 'side', 'mast'], dur: 35, speed: 1.6, shark: .25, gap: .85, th: 6, current: true },
   { name: 'Eindbaas 2!', theme: 'Prikkie de kogelvis', sub: `Prikkie de kogelvis — prik ${PK_N} bellen kapot!`, moves: ['up', 'down', 'side'], types: [], dur: 0, speed: .8, boss: 'prikkie', th: 7 },
+  { name: 'Level 7', theme: 'Vulkaanbodem', sub: 'Vulkaanbodem — pas op voor hete stralen!', tip: '🔥 hete straal uit de wand: ga snel naar de <b>andere</b> kant!', moves: ['up', 'down', 'jet'], types: ['up', 'down', 'jet', 'jet'], dur: 35, speed: 1.5, shark: 0, th: 8, volcano: true },
+  { name: 'Level 8', theme: 'Krabbenveld', sub: 'Krabbenveld — sla de krabben weg!', tip: '🦀 een krab springt op je af: STOMP hem weg!', moves: ['jet', 'punch'], types: ['jet', 'crab', 'crab', 'up', 'down'], dur: 38, speed: 1.45, shark: 0, th: 8, volcano: true },
+  { name: 'Level 9', theme: 'Zwarte rokers', sub: 'Zwarte rokers — alles door elkaar, en sneller!', tip: '🔥 stralen, 🦀 krabben en 🦈 haaien: hou vol!', moves: ['up', 'down', 'jet', 'punch'], types: ['up', 'down', 'side', 'jet', 'crab'], dur: 40, speed: 1.65, shark: .2, gap: .9, th: 8, volcano: true },
 ];
 const MOVES = {
   far: {
@@ -1589,17 +1679,21 @@ const MOVES = {
     up: { b: 'Omhoog', s: 'handen omhoog!', pose: 'jump' },
     down: { b: 'Duiken', s: 'buk!', pose: 'duck' },
     side: { b: 'Opzij', s: 'stap opzij!', pose: 'dodge' },
+    jet: { b: 'Hete straal', s: 'ga naar de andere kant!', pose: 'dodge' },
+    punch: { b: 'Stompen', s: 'sla een arm opzij!', pose: 'punch' },
   },
   near: {
     swim: { b: 'Sturen', s: 'hou je hand in beeld', pose: 'wave' },
     up: { b: 'Omhoog', s: 'hand omhoog!', pose: 'handsup' },
     down: { b: 'Duiken', s: 'hand omlaag!', pose: 'nod' },
     side: { b: 'Opzij', s: 'hand opzij!', pose: 'lean' },
+    jet: { b: 'Hete straal', s: 'hand naar de andere kant!', pose: 'lean' },
+    punch: { b: 'Stompen', s: 'maak een vuist!', pose: 'lean' },
   },
 };
 const PROMPTS = {
-  far: { up: ['OMHOOG!', 'Handen omhoog!', '#ffd45c'], down: ['DUIKEN!', 'Buk!', '#ff8fd8'], side: ['OPZIJ!', 'Stap opzij!', '#7ff3ff'], shark: ['HAAI!', 'Handen omhoog, buk of stap opzij!', '#ff6b6b'], mast: ['MAST!', 'Omhoog, buk of opzij: blijf niet in het midden!', '#ffb36b'] },
-  near: { up: ['OMHOOG!', 'Hand omhoog!', '#ffd45c'], down: ['DUIKEN!', 'Hand omlaag!', '#ff8fd8'], side: ['OPZIJ!', 'Hand opzij!', '#7ff3ff'], shark: ['HAAI!', 'Hand omhoog of omlaag!', '#ff6b6b'], mast: ['MAST!', 'Ga naar een hoek zonder mast!', '#ffb36b'] },
+  far: { jet: ['HETE STRAAL!', 'Ga naar de andere kant!', '#ff8a3d'], crab: ['KRAB!', 'Sla een arm opzij!', '#ff5a3d'], up: ['OMHOOG!', 'Handen omhoog!', '#ffd45c'], down: ['DUIKEN!', 'Buk!', '#ff8fd8'], side: ['OPZIJ!', 'Stap opzij!', '#7ff3ff'], shark: ['HAAI!', 'Handen omhoog, buk of stap opzij!', '#ff6b6b'], mast: ['MAST!', 'Omhoog, buk of opzij: blijf niet in het midden!', '#ffb36b'] },
+  near: { jet: ['HETE STRAAL!', 'Hand naar de andere kant!', '#ff8a3d'], crab: ['KRAB!', 'Maak een vuist!', '#ff5a3d'], up: ['OMHOOG!', 'Hand omhoog!', '#ffd45c'], down: ['DUIKEN!', 'Hand omlaag!', '#ff8fd8'], side: ['OPZIJ!', 'Hand opzij!', '#7ff3ff'], shark: ['HAAI!', 'Hand omhoog of omlaag!', '#ff6b6b'], mast: ['MAST!', 'Ga naar een hoek zonder mast!', '#ffb36b'] },
 };
 let camMode = 'far'; try { const m = localStorage.getItem('aqua-mode'); camMode = m === 'near' || m === 'touch' ? m : 'far'; } catch (e) {}
 // swipe mode: the same words as the hand mode, but with a finger on the screen
@@ -1607,6 +1701,7 @@ const swipeTxt = x => typeof x !== 'string' ? x : x.replace(/Hand /g, 'Veeg ').r
 for (const k in ATTACKS) ATTACKS[k].touch = ATTACKS[k].near.map(swipeTxt);
 for (const k in PROMPTS.near) (PROMPTS.touch ||= {})[k] = PROMPTS.near[k].map(swipeTxt);
 MOVES.touch = {}; for (const k in MOVES.near) MOVES.touch[k] = { ...MOVES.near[k], b: MOVES.near[k].b, s: swipeTxt(MOVES.near[k].s) };
+MOVES.touch.punch.s = 'tik op het scherm!'; MOVES.touch.jet.s = 'veeg naar de andere kant!'; PROMPTS.touch.jet = ['HETE STRAAL!', 'Veeg naar de andere kant!', '#ff8a3d']; PROMPTS.touch.crab = ['KRAB!', 'Tik op het scherm!', '#ff5a3d'];
 const POSES = {
   run: { head: [0, -.95], sh: [0, -.75], hip: [0, -.4], lh: [-.3, -.5], rh: [.3, -.9], lf: [-.35, 0], rf: [.25, -.25] },
   jump: { head: [0, -1.15], sh: [0, -.95], hip: [0, -.6], lh: [-.45, -1.25], rh: [.45, -1.25], lf: [-.3, -.3], rf: [.3, -.3] },
@@ -1616,13 +1711,18 @@ const POSES = {
   handsup: { nl: 1, head: [0, -.95], sh: [0, -.72], hip: [0, -.2], lh: [-.3, -.3], rh: [.35, -1.35] },
   nod: { nl: 1, head: [0, -.95], sh: [0, -.72], hip: [0, -.2], lh: [-.3, -.3], rh: [.4, -.05] },
   lean: { nl: 1, head: [0, -.95], sh: [0, -.72], hip: [0, -.2], lh: [-.3, -.3], rh: [.75, -.75] },
+  punch: { head: [0, -.95], sh: [0, -.75], hip: [0, -.4], lh: [-.3, -.45], rh: [.72, -.76], lf: [-.25, 0], rf: [.25, 0] },
 };
 function handSvg(move, touch) {
   const fingers = [-.22, -.075, .075, .22].map((x, i) => `<rect x="${(x - .055).toFixed(3)}" y="${(i === 0 || i === 3 ? -.92 : -1.0)}" width=".11" height=".5" rx=".055"/>`).join('');
   const hand = `<g fill="#fff"><rect x="-.3" y="-.62" width=".6" height=".62" rx=".17"/>${fingers}<rect x=".25" y="-.5" width=".11" height=".36" rx=".055" transform="rotate(40 .3 -.32)"/></g>`;
   const arrow = (x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1), h = .16;
     return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><polyline fill="none" points="${(x2 - h * Math.cos(a - .6)).toFixed(2)},${(y2 - h * Math.sin(a - .6)).toFixed(2)} ${x2},${y2} ${(x2 - h * Math.cos(a + .6)).toFixed(2)},${(y2 - h * Math.sin(a + .6)).toFixed(2)}"/>`; };
-  const arrows = { up: arrow(0, -1.12, 0, -1.5), down: arrow(0, .12, 0, .5), side: arrow(-.45, -.35, -.95, -.35) + arrow(.45, -.35, .95, -.35),
+  if (move === 'punch' && !touch) {   // a fist with speed lines
+    const fist = `<g fill="#fff"><rect x="-.34" y="-.78" width=".68" height=".62" rx=".2"/>${[-.24, -.08, .08, .24].map(x => `<circle cx="${x}" cy="-.8" r=".09"/>`).join('')}<rect x="-.36" y="-.55" width=".3" height=".14" rx=".07"/></g>`;
+    return `<svg viewBox="-1.1 -1.6 2.2 2.2">${fist}<g stroke="#ffb03a" stroke-width=".08" stroke-linecap="round"><line x1="-.55" y1="-.95" x2="-.85" y2="-1.2"/><line x1=".55" y1="-.95" x2=".85" y2="-1.2"/><line x1="0" y1="-1.05" x2="0" y2="-1.4"/></g></svg>`;
+  }
+  const arrows = { up: arrow(0, -1.12, 0, -1.5), jet: arrow(-.45, -.35, -.95, -.35) + arrow(.45, -.35, .95, -.35), punch: '<circle cx="0" cy="-.49" r=".3" fill="none"/><circle cx="0" cy="-.49" r=".45" fill="none" opacity=".5"/>', down: arrow(0, .12, 0, .5), side: arrow(-.45, -.35, -.95, -.35) + arrow(.45, -.35, .95, -.35),
     swim: arrow(-.5, -.2, -.95, -.55) + arrow(.5, -.2, .95, -.55) + arrow(-.5, -.05, -.95, .3) + arrow(.5, -.05, .95, .3) }[move] || '';
   const phone = `<rect x="-.4" y="-1" width=".8" height="1.02" rx=".12" fill="none" stroke="#fff" stroke-width=".07"/><circle cx="0" cy="-.49" r=".15" fill="#fff"/>`;
   return `<svg viewBox="-1.1 -1.6 2.2 2.2">${touch ? phone : hand}<g stroke="#7ff3ff" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round">${arrows}</g></svg>`;
@@ -1633,6 +1733,7 @@ function stickSvg(pose) {
 }
 const cA = new THREE.Color(), cB = new THREE.Color();
 let themeFrom = 0, themeTo = 0, themeK = 1;
+let lavaK = 0;
 function applyTheme(dt) {
   themeK = Math.min(1, themeK + dt / 2.5);
   const a = THEMES[themeFrom], b = THEMES[themeTo], k = themeK;
@@ -1642,6 +1743,11 @@ function applyTheme(dt) {
   scene.fog.density = a.dens + (b.dens - a.dens) * k;
   hemi.intensity = a.hemi + (b.hemi - a.hemi) * k;
   U.uCaus.value = a.caus + (b.caus - a.caus) * k;
+  lavaK = (a.lava || 0) + ((b.lava || 0) - (a.lava || 0)) * k;   // dark rock floor with glowing cracks
+  floor.material.color.setRGB(1 - .72 * lavaK, 1 - .76 * lavaK, 1 - .78 * lavaK);
+  MAT.rock.color.setHex(0x7d7f99).lerp(cA.setHex(0x3b2a26), lavaK); MAT.rock.emissive.setHex(0x000000).lerp(cA.setHex(0x2a0800), lavaK);
+  MAT.kelp.color.setHex(0x4aa54a).lerp(cA.setHex(0x5a4a2a), lavaK * .8);
+  floor.material.emissiveIntensity = lavaK * (.85 + .3 * Math.sin(now() * 1.7));
 }
 function setTheme(i) { themeFrom = themeTo; themeTo = i; themeK = 0; }
 
@@ -1816,9 +1922,14 @@ function sJelly(k) {
   if (Math.random() < .5 + k * .4) noise(.02, { vol: .25 + .4 * k, f: rnd(2500, 6000), q: 3, type: 'bandpass', delay: rnd(0, .08) });
   if (Math.random() < .12 + k * .25) for (let i = 0; i < 3; i++) glide(rnd(900, 1500), rnd(300, 500), .04, { type: 'sawtooth', vol: .05 + .08 * k, delay: .02 + i * .035 });
 }
+// volcano sounds: the roar of a hot jet, a burn, a punch and a pinch
+function sJet(k) { noise(.18, { vol: .12 + .3 * k, f: 700 + rnd(-100, 100), q: .6, type: 'bandpass' }); if (Math.random() < .4) noise(.05, { vol: .1 + .2 * k, f: 3500, type: 'highpass' }); }
+const sBurn = () => { noise(.6, { vol: .5, f: 4000, f2: 900, type: 'highpass' }); glide(500, 140, .4, { type: 'sawtooth', vol: .15 }); sBubbles(8); };
+const sPunch = () => { noise(.06, { vol: .7, f: 1800, f2: 300 }); glide(260, 60, .18, { type: 'triangle', vol: .6 }); glide(500, 1600, .25, { type: 'sine', vol: .12, delay: .08 }); };
+const sPinch = () => { sBite(1); noise(.05, { vol: .5, f: 4200, q: 2, type: 'bandpass', delay: .12 }); glide(700, 300, .2, { type: 'square', vol: .08, delay: .1 }); };
 const sShark = () => { sGrowl(); [0, .55, .95, 1.25, 1.5].forEach((d, i) => glide(i % 2 ? 46 : 44, (i % 2 ? 46 : 44) * .98, .35, { type: 'sawtooth', vol: .18, delay: d })); };   // da-dum… da-dum
 const sChomp = () => { noise(.12, { vol: .6, f: 900, f2: 200 }); noise(.12, { vol: .6, f: 900, f2: 200, delay: .16 }); glide(160, 50, .4, { vol: .5 }); };
-const sAlert = type => { if (type === 'shark') return; const f = { up: 880, down: 587, side: 740, mast: 660 }[type] || 700; beep([f, f], .09, 'sine', .12); };
+const sAlert = type => { if (type === 'shark') return; const f = { up: 880, down: 587, side: 740, mast: 660, jet: 523, crab: 988 }[type] || 700; beep([f, f], .09, 'sine', .12); };
 const sCoin = (n, big) => big ? beep([1046, 1318, 1568, 2093, 2637], .06, 'triangle', .2) : beep([1318 * Math.pow(2, Math.min(n, 12) / 24), 1976 * Math.pow(2, Math.min(n, 12) / 24)], .06, 'square', .07);
 const sStar = () => { beep([784, 1046, 1318, 1568, 2093], .09, 'triangle', .22); sBubbles(5); };
 const sHeart = () => beep([523, 784, 1046], .12, 'sine', .22);
@@ -1826,9 +1937,9 @@ const sLevel = () => beep([523, 659, 784, 1046], .12, 'triangle', .2);
 const sBlub = () => beep([rnd(500, 900)], .05, 'sine', .05);
 
 /* ================= input: camera pose or keyboard ================= */
-const inp = { lane: 0, jumpT: -9, duckT: -9, dodgeT: -9, jumping: false, ducking: false, energy: 0, handsUpT: 0, present: false };
+const inp = { punchT: -9, punchDir: 0, armOut: false, fist: false, lane: 0, jumpT: -9, duckT: -9, dodgeT: -9, jumping: false, ducking: false, energy: 0, handsUpT: 0, present: false };
 const keys = {};
-addEventListener('keydown', e => { if (e.repeat) return; keys[e.code] = true; if (e.code === 'Space') { inp.jumpT = now(); e.preventDefault(); } if (e.code === 'KeyF') toggleFs(); });
+addEventListener('keydown', e => { if (e.repeat) return; keys[e.code] = true; if (e.code === 'Space') { inp.jumpT = now(); e.preventDefault(); } if (e.code === 'KeyF') toggleFs(); if (e.code === 'KeyP') { inp.punchT = now(); inp.punchDir = pick([-1, 1]); } });
 addEventListener('keyup', e => { keys[e.code] = false; });
 
 const video = $('cam'), sk = $('skel'), sx = sk.getContext('2d');
@@ -1949,6 +2060,12 @@ function readPose() {
   follow(tx, ty, d);
   inp.jumping = inp.steer.y > .55; inp.ducking = inp.steer.y < -.55; inp.lane = Math.abs(inp.steer.x) > .45 ? Math.sign(inp.steer.x) : 0;
   if (inp.jumping) inp.jumpT = t; if (inp.ducking) inp.duckT = t; if (inp.lane) inp.dodgeT = t;
+  // punch: one arm swung out to the side, roughly at shoulder height (not up: that is "hands up")
+  let out = 0;
+  for (const [w, sh] of [[L.lWr, L.lSh], [L.rWr, L.rSh]]) { const W = lm[w], S = lm[sh]; if (W.visibility < .4) continue;
+    const dx = Math.abs(W.x - S.x), dy = W.y - S.y; if (dx > base.sw * 1.05 && dy > -.22 * h && dy < .3 * h) out = Math.sign((1 - W.x) - (1 - S.x)) || 1; }
+  if (out && !inp.armOut) { inp.punchT = t; inp.punchDir = out; }
+  inp.armOut = !!out;
   // swim speed: any movement helps, but standing still still swims
   hist.push({ t, x: hipX, y: shY, w: wrY }); while (hist.length && t - hist[0].t > 1) hist.shift();
   let v = 0; for (let i = 1; i < hist.length; i++) v += Math.abs(hist[i].x - hist[i - 1].x) + Math.abs(hist[i].y - hist[i - 1].y) + Math.abs(hist[i].w - hist[i - 1].w) * .5;
@@ -1974,6 +2091,9 @@ function readHand() {
       if (hs.length > 1 && lab) { const r = lab.findIndex(h => h[0] && h[0].categoryName === 'Left'); if (r >= 0) idx = r; }
       const h = hs[idx], palm = [0, 5, 9, 13, 17];
       pt = { x: palm.reduce((a, i) => a + h[i].x, 0) / 5, y: palm.reduce((a, i) => a + h[i].y, 0) / 5 }; src = 'hand';
+      const dist = (a, b) => Math.hypot(h[a].x - h[b].x, h[a].y - h[b].y);
+      const curled = [[8, 5], [12, 9], [16, 13], [20, 17]].filter(([tip, mcp]) => dist(tip, 0) < dist(mcp, 0) * 1.3).length;
+      const fist = curled >= 3; if (fist && !inp.fist) { inp.punchT = t; inp.punchDir = (1 - pt.x) < .5 ? -1 : 1; } inp.fist = fist; if (fist) src = 'vuist 👊';
       for (const [a, b] of HAND_BONES) { sx.beginPath(); sx.moveTo((1 - h[a].x) * W, h[a].y * H); sx.lineTo((1 - h[b].x) * W, h[b].y * H); sx.stroke(); }
     }
   }
@@ -2022,6 +2142,7 @@ const tchUp = e => {
   const dy = e.clientY - tch.y0, dx = e.clientX - tch.x0, k = Math.min(innerWidth, innerHeight);
   if (now() - tch.t0 < .35 && Math.abs(dy) > k * .08 && Math.abs(dy) > Math.abs(dx)) { tch.holdT = now(); tch.holdY = -Math.sign(dy); }   // flick up/down
   else if (now() - tch.t0 < .35 && Math.abs(dx) > k * .08) tch.tx = THREE.MathUtils.clamp(tch.sx + Math.sign(dx), -1, 1);   // flick sideways = one lane over
+  else if (now() - tch.t0 < .3 && Math.hypot(dx, dy) < k * .04) { inp.punchT = now(); inp.punchDir = e.clientX < innerWidth / 2 ? -1 : 1; }   // a tap = punch
   tch.ty = 0;
 };
 addEventListener('pointerup', tchUp); addEventListener('pointercancel', tchUp);
@@ -2063,7 +2184,7 @@ function showBanner() {
   }).join('');
   $('banPrev').textContent = lvl > 0 ? prevMsg : '';
   $('banTip').innerHTML = L0.boss === 'prikkie' ? `🫧 prik ${PK_N} bellen &nbsp;·&nbsp; gouden bel = 5 punten &nbsp;·&nbsp; 🌈 regenboogbel = alles knalt &nbsp;·&nbsp; ❤ bel = leven &nbsp;·&nbsp; ⚠ niet de stekels!`
-    : L0.current ? 'De stroming duwt je opzij: stuur er tegenin!' : lvl === 0 ? '<i class="coin"></i> munt = 1 punt &nbsp;·&nbsp; 💎 paarse diamant = 5 punten &nbsp;·&nbsp; ❤ hartje = extra leven &nbsp;·&nbsp; 10 punten = ⭐ zeester' : '';
+    : L0.tip ? L0.tip : L0.current ? 'De stroming duwt je opzij: stuur er tegenin!' : lvl === 0 ? '<i class="coin"></i> munt = 1 punt &nbsp;·&nbsp; 💎 paarse diamant = 5 punten &nbsp;·&nbsp; ❤ hartje = extra leven &nbsp;·&nbsp; 10 punten = ⭐ zeester' : '';
   $('banner').hidden = false; bannerT = 3.6; setTheme(L0.th ?? (lvl > 3 ? lvl - 1 : lvl)); sLevel(); bossReset(); pkReset();
   if (L0.boss === 'okto') bossStart(); if (L0.boss === 'prikkie') pkStart();
   document.body.classList.toggle('boss', !!L0.boss); updateScore();
@@ -2072,7 +2193,7 @@ function showBanner() {
 function startGame() {
   ['start', 'calib', 'end'].forEach(id => $(id).hidden = true); $('hud').hidden = false;
   document.body.classList.add('playing'); document.body.classList.remove('menu', 'showtools', 'toolsopen', 'infoopen');
-  mode = 'play'; lvl = bossOnly === 'prikkie' ? PK_IDX : bossOnly ? BOSS_IDX : 0; lvlT = 0; ok = 0; total = 0; nextGap = 26;
+  mode = 'play'; lvl = bossOnly === 'prikkie' ? PK_IDX : bossOnly ? BOSS_IDX : devStart; lvlT = 0; ok = 0; total = 0; nextGap = 26;
   coins = 0; lvlCoins = 0; lvlStars = []; lives = 3; bossBeaten = false; pkBeaten = false; drawHearts(); bossReset(); pkReset();
   obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; });
   updateScore(); showBanner();
@@ -2109,6 +2230,24 @@ function finish(over) {
   over ? [392, 330, 262, 196].forEach((f, i) => setTimeout(() => beep([f], .22, 'triangle', .18), i * 220)) : beep([523, 659, 784, 1046, 1318], .12, 'triangle', .2);
 }
 const SH_DY = 1.1, SH_Z0 = 42, SH_VZ = 13;
+// crab: walks along the floor towards the turtle, then rears up and leaps at it. A punch while it is close knocks it away
+const CRAB_WIN = -24;
+function updCrab(o, t, dt, speed, playing) {
+  const g = o.g, c = g.userData.crab, z = g.position.z;
+  if (o.fly) { o.fly += dt; g.position.x += o.dir * 22 * dt; g.position.y += (10 - o.fly * 20) * dt; g.rotation.z -= o.dir * 11 * dt; g.rotation.x += 5 * dt; return; }
+  if (z > -26) g.position.z -= speed * dt * .4;   // slows down a little when it gets close, so there is time to punch
+  const near = THREE.MathUtils.smoothstep(z, -30, -8), hop = THREE.MathUtils.smoothstep(z, -11, -2.5);
+  g.position.x += (THREE.MathUtils.clamp(pl.x, -LX, LX) - g.position.x) * Math.min(1, dt * 2.2 * near);
+  g.position.y = .45 + Math.abs(Math.sin(t * 9)) * .18 * (1 - hop) + (pl.y + 1.1 - .45) * hop;
+  c.rotation.x = -.7 * hop + Math.sin(t * 9) * .04;
+  c.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 16 + i * 1.3) * .35 * (1 - hop); });
+  c.userData.claws.forEach(({ arm, top, sd }, i) => { arm.rotation.x = -.3 - .6 * hop + Math.sin(t * 4 + i) * .1; top.rotation.x = -.15 - .35 * Math.max(0, Math.sin(t * 11 + i * 2)); });
+  if (playing && !o.done && z > CRAB_WIN && t - inp.punchT < .3) {   // punched!
+    o.done = true; o.res = true; total++; ok++; inp.punchT = -9;
+    o.dir = inp.punchDir || (g.position.x >= pl.x ? 1 : -1); o.fly = .001;
+    sPunch(); sCheer(); camShake(.32); burst(g.position); flash('rgba(255,170,80,.4)'); cheer(); $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop');
+  }
+}
 function sharkMiss(o) { return Math.abs(pl.x - o.g.position.x) > 1.9 || Math.abs(pl.y + SH_DY - o.g.position.y) > 1.05; }
 /* ================= coins, stars, lives ================= */
 let coins = 0, lvlCoins = 0, lvlStars = [], lives = 3, livesOn = true, bossBeaten = false, pkBeaten = false, prevMsg = '';
@@ -2131,15 +2270,18 @@ function drawHearts(change) {
   $('hearts').hidden = !livesOn;
   $('hearts').innerHTML = [0, 1, 2].map(i => `<i class="${i < lives ? '' : 'off'}${i === change ? (i < lives ? ' gain' : ' lost') : ''}">❤</i>`).join('');
 }
+const shk = { a: 0, r: 0 };
+function camShake(a, r = 0) { shk.a = Math.max(shk.a, a); shk.r = Math.max(shk.r, r); }
 function loseLife() {
+  if (mode === 'play') camShake(.22, .06);   // ouch: shake and tilt
   if (!livesOn || mode !== 'play') return;
   lives--; drawHearts(lives);
   if (lives <= 0) setTimeout(() => { if (mode === 'play') finish(true); }, 900);
 }
 function drawLivesBtn() { $('livesBtn').textContent = livesOn ? 'Levens: aan ❤❤❤' : 'Levens: uit (oneindig)'; }
 drawLivesBtn();
-let bossOnly = false;   // set by the developer links: 'okto' or 'prikkie'
-const BOSS_IDX = LEVELS.findIndex(l => l.boss === 'okto'), PK_IDX = LEVELS.findIndex(l => l.boss === 'prikkie');
+let bossOnly = false, devStart = 0;   // developer links: bossOnly = 'okto' or 'prikkie'; devStart = the level to start at (volcano)
+const BOSS_IDX = LEVELS.findIndex(l => l.boss === 'okto'), PK_IDX = LEVELS.findIndex(l => l.boss === 'prikkie'), VOLC_IDX = LEVELS.findIndex(l => l.volcano);
 $('livesBtn').onclick = () => { livesOn = !livesOn; try { localStorage.setItem('aqua-lives', livesOn ? 'on' : 'off'); } catch (e) {} drawLivesBtn(); audio(); sBlub(); };
 
 // 3D pickups: gold coins (1), purple gems (5), hearts (+1 life)
@@ -2175,6 +2317,7 @@ function spawnLoot(o, more) {
   const z = o.g.position.z;
   if (o.type === 'up') for (let i = -1; i <= 1; i++) put('coin', 0, 3.6, z + i * 2.2);          // over the reef
   else if (o.type === 'down') for (let i = -1; i <= 1; i++) put('coin', 0, .65, z + i * 2.2);   // under the jellyfish
+  else if (o.type === 'jet') for (let i = -1; i <= 1; i++) put('coin', -o.side * LX, 1.6, z + i * 2.2);
   else if (o.type === 'side') { const sd = pick([-1, 1]); for (let i = -1; i <= 1; i++) put('coin', sd * LX, 1.6, z + i * 2.2); }
   if (!more) return;
   spawnTrail(z - 9);
@@ -2243,24 +2386,29 @@ function update(dt, t) {
       for (const [zz, kk] of [[-14, .5], [-9, .7], [-5.5, .85], [-3, 1]]) if (z > zz && (o.bites || 0) < kk * 10) { o.bites = kk * 10; sBite(kk); }   // snapping jaws as it closes in
       if (z > -1.2 && !o.snap) { o.snap = true; sBite(1.3); }
     } else o.g.position.z += speed * dt;
+    if (o.type === 'jet') { const z = o.g.position.z;
+      o.g.userData.fl.forEach((f, i) => { f.scale.set(1 + .18 * Math.sin(t * 31 + i), 1 + .06 * Math.sin(t * 23 + i * 2), 1 + .18 * Math.sin(t * 27 + i)); f.material.map.offset.y = -t * 2.5 + i * .3; });
+      o.g.userData.sp.forEach(m => { const k = m.userData.s * (1 + .2 * Math.sin(t * 25 + m.userData.ph)); m.scale.set(k, k * .8, 1); });
+      if (playing && !o.done && z > -40 && t > (o.hissT || 0)) { const k = THREE.MathUtils.smoothstep(z, -40, -2); o.hissT = t + .15 - k * .06; sJet(k); } }
+    if (o.type === 'crab') updCrab(o, t, dt, speed, playing);
     if (o.type === 'down' && playing && !o.done) { const z = o.g.position.z; if (z > -40 && t > (o.hissT || 0)) { const k = THREE.MathUtils.smoothstep(z, -40, -2); o.hissT = t + .14 - k * .06; sJelly(k); } }
     if (o.type === 'down') o.g.children.forEach(j => { const s = 1 + Math.sin(t * 3 + j.userData.ph) * .08; j.scale.set(s, 1 / s, s); j.position.y += Math.sin(t * 1.5 + j.userData.ph) * .004; });
     if (!o.done && o.g.position.z > (o.type === 'shark' ? -60 : -46) && !next) next = o;
     if (!o.done && o.g.position.z >= 0) {
       o.done = true; total++;
       const pass = inp.steer
-        ? (o.type === 'up' ? pl.y > 2.9 : o.type === 'down' ? pl.y < 1.05 : o.type === 'shark' ? sharkMiss(o) : o.type === 'mast' ? Math.abs(mastDist(o)) > .8 : Math.abs(pl.x) > 1.5)
-        : o.type === 'shark' ? sharkMiss(o) : o.type === 'mast' ? Math.abs(mastDist(o)) > .8 : o.type === 'up' ? t - inp.jumpT < .9 : o.type === 'down' ? (inp.ducking || t - inp.duckT < .6) : (inp.lane !== 0 || t - inp.dodgeT < .35);
+        ? (o.type === 'crab' ? false : o.type === 'jet' ? pl.x * o.side < -1.2 : o.type === 'up' ? pl.y > 2.9 : o.type === 'down' ? pl.y < 1.05 : o.type === 'shark' ? sharkMiss(o) : o.type === 'mast' ? Math.abs(mastDist(o)) > .8 : Math.abs(pl.x) > 1.5)
+        : o.type === 'crab' ? false : o.type === 'jet' ? (inp.lane === -o.side || t - inp.dodgeT < .35 && inp.lane === -o.side) : o.type === 'shark' ? sharkMiss(o) : o.type === 'mast' ? Math.abs(mastDist(o)) > .8 : o.type === 'up' ? t - inp.jumpT < .9 : o.type === 'down' ? (inp.ducking || t - inp.duckT < .6) : (inp.lane !== 0 || t - inp.dodgeT < .35);
       o.res = pass;
       if (pass) { ok++; sCheer(); burst(player.position); cheer(o.type === 'shark' ? 'Ontsnapt!' : null); flash('rgba(255,220,120,.35)'); $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop'); }
-      else { (o.type === 'down' ? sZap : o.type === 'shark' ? sChomp : sBump)(); stumble = .7; fxText(o.type === 'shark' ? 'Hap!' : o.type === 'mast' ? 'Bonk!' : 'Oeps!', '#ff6b7a'); flash('rgba(255,80,110,.45)'); loseLife(); }
+      else { (o.type === 'down' ? sZap : o.type === 'shark' ? sChomp : o.type === 'jet' ? sBurn : o.type === 'crab' ? sPinch : sBump)(); stumble = .7; fxText(o.type === 'shark' ? 'Hap!' : o.type === 'mast' ? 'Bonk!' : o.type === 'jet' ? 'Heet!' : o.type === 'crab' ? 'Knijp!' : 'Oeps!', '#ff6b7a'); flash('rgba(255,80,110,.45)'); loseLife(); }
     }
   }
   updateItems(dt, speed, t, playing);
   obs = obs.filter(o => { if (o.g.position.z > 22) { o.g.visible = false; return false; } return true; });
   const pr = $('prompt');
   if (L0.boss) {}
-  else if (playing && next && bannerT <= 0) { const [a, b, c] = PROMPTS[camMode][next.type]; if (pr.dataset.k !== next.type + next.g.id) { pr.dataset.k = next.type + next.g.id; sAlert(next.type); pr.innerHTML = `${next.type === 'shark' ? (next.side < 0 ? '⬅ ' + a : a + ' ➡') : next.type === 'mast' ? a + (next.side > 0 ? ' ↗ ↙' : ' ↖ ↘') : a}<small>${b}</small>`; pr.style.color = c; } pr.classList.add('on'); }
+  else if (playing && next && bannerT <= 0) { const [a, b, c] = PROMPTS[camMode][next.type]; if (pr.dataset.k !== next.type + next.g.id) { pr.dataset.k = next.type + next.g.id; sAlert(next.type); pr.innerHTML = `${next.type === 'jet' ? (next.side > 0 ? '⬅ ' + a : a + ' ➡') : next.type === 'crab' ? '🦀 ' + a + ' 👊' : next.type === 'shark' ? (next.side < 0 ? '⬅ ' + a : a + ' ➡') : next.type === 'mast' ? a + (next.side > 0 ? ' ↗ ↙' : ' ↖ ↘') : a}<small>${b}</small>`; pr.style.color = c; } pr.classList.add('on'); }
   else pr.classList.remove('on');
 
   if (playing && (L0.boss ? (L0.boss === 'okto' ? bs_.state : pk.state) === 'gone' : lvlT > L0.dur + 3.6 && obs.length === 0 && !items.some(i => i.on))) {
@@ -2291,10 +2439,16 @@ function update(dt, t) {
   camera.position.x += (pl.x * .55 - camera.position.x) * Math.min(1, dt * 3);
   camera.position.y += (3.1 + (pl.y - 1.6) * .45 - camera.position.y) * Math.min(1, dt * 3);
   camera.lookAt(pl.x * .35, 1.5 + (pl.y - 1.6) * .3, -9);
+  // screen shake: a hard jolt for a punch, a shake and a small tilt back and forth when you get hit
+  if (shk.a > .001 || shk.r > .001) {
+    camera.position.x += (Math.random() * 2 - 1) * shk.a; camera.position.y += (Math.random() * 2 - 1) * shk.a;
+    camera.rotateZ(Math.sin(t * 22) * shk.r);
+    shk.a *= Math.exp(-dt * 9); shk.r *= Math.exp(-dt * 4.5);
+  }
 
   // world
   chunks.forEach(ch => { ch.grp.position.z += speed * dt; if (ch.grp.position.z - CH > NEAR) { ch.grp.position.z -= CH * 2; fillChunk(ch.meshes); } });
-  floor.material.map.offset.y = scroll * (24 / 290);
+  floor.material.map.offset.y = lavaTex.offset.y = scroll * (24 / 290);
   shafts.forEach(m => { m.position.z += speed * dt * .6; if (m.position.z > 12) { m.position.z -= 150; m.position.x = rnd(-22, 22); } m.rotation.z = -.25 + Math.sin(t * .3 + m.userData.ph) * .06; });
   updateFish(dt, speed, t);
   const bs = bgShark.userData; bs.t -= dt;
@@ -2344,10 +2498,11 @@ addEventListener('pointerdown', e => {
   if (B.classList.contains('menu') || e.target.closest('#camWrap') || camMode === 'touch') return;   // swipe mode: the gear stays visible, taps steer
   B.classList.toggle('showtools'); clearTimeout(toolsT); toolsT = setTimeout(() => B.classList.remove('showtools'), 4000);
 });
-const go = boss => { bossOnly = boss || false; setCamMode(camMode); ambience(); startMusic(); phoneMode(); beginCalib(); };
+const go = (boss, start) => { bossOnly = boss || false; devStart = start || 0; setCamMode(camMode); ambience(); startMusic(); phoneMode(); beginCalib(); };
 $('goPlay').onclick = () => go(false);
 $('boss1').onclick = e => { e.preventDefault(); go('okto'); };
 $('boss2').onclick = e => { e.preventDefault(); go('prikkie'); };
+$('volc').onclick = e => { e.preventDefault(); go(false, VOLC_IDX); };
 const MODE_TXT = { far: ['Modus: Ver weg 🧍', 'Ver weg · stuur met je hele lichaam'], near: ['Modus: Dichtbij ✋', 'Dichtbij · stuur met één hand'], touch: ['Modus: Swipen 👆', 'Swipen · veeg over het scherm, zonder camera'] };
 function drawModeBtn() { $('modeBtn').textContent = MODE_TXT[camMode][0]; $('goSub').textContent = MODE_TXT[camMode][1]; }
 $('modeBtn').onclick = () => { setCamMode({ far: 'near', near: 'touch', touch: 'far' }[camMode]); drawModeBtn(); audio(); sBlub(); };
