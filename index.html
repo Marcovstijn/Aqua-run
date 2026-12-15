@@ -162,7 +162,7 @@ body.pk #score .coin{display:none}
   <p id="total" class="txt"></p>
   <div id="chars"></div>
   <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a></div>
-  <p class="ver">Versie 28</p>
+  <p class="ver">Versie 29</p>
 </div>
 <div id="calib" class="overlay" hidden>
   <h2 id="calTitle" class="txt">Ga klaarstaan</h2>
@@ -1328,7 +1328,7 @@ function updateBoss(dt, t, playing) {
     if (!v.done && v.parts.every(p => p.done)) {
       v.done = true;
       if (!v.hit && playing && bs_.state === 'fight') {
-        bs_.dodged++; sCheer(); burst(player.position); fxText(bs_.dodged >= BOSS_N ? 'Okto verslagen!' : `Ontweken! ${bs_.dodged}/${BOSS_N}`, '#5cf2a0'); say(bs_.dodged >= BOSS_N ? 'Okto verslagen!' : pick(CHEERS)); updateScore();
+        bs_.dodged++; sCheer(); burst(player.position); fxText(bs_.dodged >= BOSS_N ? 'Okto verslagen!' : `Ontweken! ${bs_.dodged}/${BOSS_N}`, '#5cf2a0'); if (bs_.dodged >= BOSS_N) say('Okto verslagen!'); else if (Math.random() < .4) { const c = pick(CHEERS); say(c[0], c[1]); } updateScore();
         if (bs_.dodged === 5 && livesOn && lives < 3) put('heart', pick([-1, 1]) * LX, pick([.75, 3.5]), -40);
         if (bs_.dodged >= BOSS_N) { bs_.state = 'beaten'; bs_.t = 0; coins += 10; addTotal(10); [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => setTimeout(() => beep([f], .15, 'triangle', .2), i * 120)); }
       }
@@ -1774,23 +1774,49 @@ function glide(f1, f2, dur, { type = 'sine', vol = .2, delay = 0 } = {}) {
 const sBubbles = (n = 6) => { for (let i = 0; i < n; i++) glide(rnd(300, 600), rnd(900, 1500), rnd(.06, .1), { vol: .12, delay: i * rnd(.04, .08) }); };
 // cheer when you get past an obstacle: a bright ta-da and a voice that says the word on screen
 const sCheer = () => { beep([784, 988, 1175, 1568], .05, 'square', .1); glide(1175, 2350, .2, { type: 'triangle', vol: .1, delay: .2 }); sBubbles(4); };
-let nlVoice = null;
-function pickVoice() { try { const v = speechSynthesis.getVoices(); nlVoice = v.find(x => /^nl/i.test(x.lang)) || null; } catch (e) {} }
+let nlVoice = null, enVoice = null;
+function pickVoice() { try { const v = speechSynthesis.getVoices(); nlVoice = v.find(x => /^nl/i.test(x.lang)) || null; enVoice = v.find(x => /^en/i.test(x.lang)) || null; } catch (e) {} }
 try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch (e) {}
-function say(txt) {
+function say(txt, en) {
   if (muted || !window.speechSynthesis) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(SPEAK[txt] || txt);
-    u.lang = 'nl-NL'; if (nlVoice) u.voice = nlVoice; u.rate = 1.3; u.pitch = 1.7; u.volume = 1; speechSynthesis.speak(u); } catch (e) {}
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt);
+    u.lang = en ? 'en-US' : 'nl-NL'; const v = en ? enVoice : nlVoice; if (v) u.voice = v; u.rate = 1.25; u.pitch = 1.6; u.volume = 1; speechSynthesis.speak(u); } catch (e) {}
 }
-const CHEERS = ['YEAAAH!', 'JAAA!', 'KOM OP!', 'YES YES YES!', 'WAT GOED!', 'GA GA GA!', 'HUP HUP HUP!', 'WOEHOE!', 'GEWELDIG!'];
-// what the voice says: written so the speech engine stretches it out and shouts it, not spells it
-const SPEAK = { 'YEAAAH!': 'Yeah!!', 'JAAA!': 'Jaa!!', 'KOM OP!': 'Kom op!!', 'YES YES YES!': 'Yes! Yes! Yes!', 'WAT GOED!': 'Wat goed!!', 'GA GA GA!': 'Ga! Ga! Ga!', 'HUP HUP HUP!': 'Hup! Hup! Hup!', 'WOEHOE!': 'Woehoe!!', 'GEWELDIG!': 'Geweldig!!', 'ONTSNAPT!': 'Ontsnapt!!' };
+// encouragement: a mix of English and Dutch, never the same one twice in a row, and the voice only some of the time
+const CHEERS = [['Yeah!', 1], ['Come on!', 1], ['Great!', 1], ['Perfect!', 1], ['Ja!', 0], ['Ga door!', 0], ['Goed zo!', 0], ['Goed gedaan!', 0], ['Netjes!', 0], ['Kom op!', 0]];
+let lastCheer = -1, quietRun = 0;
+function cheer(forceTxt) {
+  let i; do i = Math.floor(Math.random() * CHEERS.length); while (i === lastCheer); lastCheer = i;
+  const [w, en] = forceTxt ? [forceTxt, 0] : CHEERS[i];
+  fxText(w.toUpperCase(), '#5cf2a0');
+  if (Math.random() < .5 || quietRun >= 2) { quietRun = 0; say(w, en); } else quietRun++;   // speak about half the time, at least every third
+}
 const sOk = () => { beep([784, 988, 1318, 1568, 2093], .07, 'triangle', .22); sBubbles(7); };                 // pearl collected
 const sBump = () => { glide(140, 45, .35, { vol: .55 }); noise(.3, { vol: .5, f: 600, f2: 120 }); sBubbles(4); };  // bonk into a rock
 const sZap = () => { for (let i = 0; i < 6; i++) glide(rnd(600, 1200), rnd(200, 400), .05, { type: 'sawtooth', vol: .08, delay: i * .05 }); noise(.3, { vol: .15, f: 3000, type: 'highpass' }); glide(300, 120, .3, { vol: .2 }); }; // jellyfish sting
 const sBad = sBump;
 const sWhoosh = up => noise(.32, { vol: .22, f: up ? 350 : 1400, f2: up ? 1400 : 350, q: 1.4, type: 'bandpass' });
-const sShark = () => { [0, .55, .95, 1.25, 1.5].forEach((d, i) => glide(i % 2 ? 46 : 44, (i % 2 ? 46 : 44) * .98, .35, { type: 'sawtooth', vol: .18, delay: d })); };   // da-dum… da-dum
+// shark: teeth clacking together, a wet crunch and a low thud; louder as it gets closer
+function sBite(k = 1) {
+  noise(.03, { vol: .55 * k, f: 3200, q: 1.5, type: 'bandpass' }); noise(.025, { vol: .45 * k, f: 2400, q: 1.5, type: 'bandpass', delay: .045 });
+  noise(.14, { vol: .4 * k, f: 1100, f2: 250, delay: .03 }); glide(210, 70, .16, { type: 'triangle', vol: .45 * k, delay: .02 });
+}
+function sGrowl() {   // low, rough growl that phone speakers can still play (no deep sub-bass)
+  const a = audio(); if (!a) return; const t = a.currentTime;
+  const o = a.createOscillator(), am = a.createOscillator(), ag = a.createGain(), g = a.createGain(), f = a.createBiquadFilter();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(95, t); o.frequency.linearRampToValueAtTime(130, t + .7); o.frequency.linearRampToValueAtTime(85, t + 1.2);
+  am.frequency.value = 23; ag.gain.value = .5; am.connect(ag).connect(g.gain);
+  f.type = 'lowpass'; f.frequency.value = 900; f.Q.value = 3;
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.5, t + .2); g.gain.exponentialRampToValueAtTime(.001, t + 1.25);
+  o.connect(f).connect(g).connect(out); o.start(t); am.start(t); o.stop(t + 1.3); am.stop(t + 1.3);
+}
+// jellyfish: an electric hiss with crackles, louder as they come closer
+function sJelly(k) {
+  noise(.16, { vol: .1 + .25 * k, f: 5000 + rnd(-800, 800), q: .8, type: 'highpass' });
+  if (Math.random() < .5 + k * .4) noise(.02, { vol: .25 + .4 * k, f: rnd(2500, 6000), q: 3, type: 'bandpass', delay: rnd(0, .08) });
+  if (Math.random() < .12 + k * .25) for (let i = 0; i < 3; i++) glide(rnd(900, 1500), rnd(300, 500), .04, { type: 'sawtooth', vol: .05 + .08 * k, delay: .02 + i * .035 });
+}
+const sShark = () => { sGrowl(); [0, .55, .95, 1.25, 1.5].forEach((d, i) => glide(i % 2 ? 46 : 44, (i % 2 ? 46 : 44) * .98, .35, { type: 'sawtooth', vol: .18, delay: d })); };   // da-dum… da-dum
 const sChomp = () => { noise(.12, { vol: .6, f: 900, f2: 200 }); noise(.12, { vol: .6, f: 900, f2: 200, delay: .16 }); glide(160, 50, .4, { vol: .5 }); };
 const sAlert = type => { if (type === 'shark') return; const f = { up: 880, down: 587, side: 740, mast: 660 }[type] || 700; beep([f, f], .09, 'sine', .12); };
 const sCoin = (n, big) => big ? beep([1046, 1318, 1568, 2093, 2637], .06, 'triangle', .2) : beep([1318 * Math.pow(2, Math.min(n, 12) / 24), 1976 * Math.pow(2, Math.min(n, 12) / 24)], .06, 'square', .07);
@@ -2214,8 +2240,10 @@ function update(dt, t) {
       const z = o.g.position.z, jaw = o.g.userData.jaw;   // jaws open wide as it gets close, then SNAP
       const open = z < -1.2 ? THREE.MathUtils.smoothstep(z, -16, -5) * (.75 + Math.sin(t * 9) * .08) : Math.max(0, (jaw.rotation.x ? -jaw.rotation.x : 0) - dt * 9);
       jaw.rotation.x = -open;
-      if (z > -1.2 && !o.snap) { o.snap = true; noise(.08, { vol: .35, f: 1800, f2: 300 }); }
+      for (const [zz, kk] of [[-14, .5], [-9, .7], [-5.5, .85], [-3, 1]]) if (z > zz && (o.bites || 0) < kk * 10) { o.bites = kk * 10; sBite(kk); }   // snapping jaws as it closes in
+      if (z > -1.2 && !o.snap) { o.snap = true; sBite(1.3); }
     } else o.g.position.z += speed * dt;
+    if (o.type === 'down' && playing && !o.done) { const z = o.g.position.z; if (z > -40 && t > (o.hissT || 0)) { const k = THREE.MathUtils.smoothstep(z, -40, -2); o.hissT = t + .14 - k * .06; sJelly(k); } }
     if (o.type === 'down') o.g.children.forEach(j => { const s = 1 + Math.sin(t * 3 + j.userData.ph) * .08; j.scale.set(s, 1 / s, s); j.position.y += Math.sin(t * 1.5 + j.userData.ph) * .004; });
     if (!o.done && o.g.position.z > (o.type === 'shark' ? -60 : -46) && !next) next = o;
     if (!o.done && o.g.position.z >= 0) {
@@ -2224,7 +2252,7 @@ function update(dt, t) {
         ? (o.type === 'up' ? pl.y > 2.9 : o.type === 'down' ? pl.y < 1.05 : o.type === 'shark' ? sharkMiss(o) : o.type === 'mast' ? Math.abs(mastDist(o)) > .8 : Math.abs(pl.x) > 1.5)
         : o.type === 'shark' ? sharkMiss(o) : o.type === 'mast' ? Math.abs(mastDist(o)) > .8 : o.type === 'up' ? t - inp.jumpT < .9 : o.type === 'down' ? (inp.ducking || t - inp.duckT < .6) : (inp.lane !== 0 || t - inp.dodgeT < .35);
       o.res = pass;
-      if (pass) { ok++; sCheer(); burst(player.position); const w = o.type === 'shark' ? 'ONTSNAPT!' : pick(CHEERS); fxText(w, '#5cf2a0'); say(w); flash('rgba(255,220,120,.35)'); $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop'); }
+      if (pass) { ok++; sCheer(); burst(player.position); cheer(o.type === 'shark' ? 'Ontsnapt!' : null); flash('rgba(255,220,120,.35)'); $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop'); }
       else { (o.type === 'down' ? sZap : o.type === 'shark' ? sChomp : sBump)(); stumble = .7; fxText(o.type === 'shark' ? 'Hap!' : o.type === 'mast' ? 'Bonk!' : 'Oeps!', '#ff6b7a'); flash('rgba(255,80,110,.45)'); loseLife(); }
     }
   }
