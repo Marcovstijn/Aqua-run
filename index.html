@@ -121,6 +121,10 @@ body.pk #pkBar{display:block}
 body.pk #score .coin{display:none}
 #pkBar .bar{height:16px;border-radius:8px;background:rgba(0,20,40,.5);overflow:hidden;margin-top:4px;border:2px solid rgba(255,255,255,.4)}
 #pkFill{height:100%;width:100%;background:linear-gradient(90deg,#ffb547,#ffe27a);transition:width .25s}
+#wig{position:absolute;left:50%;top:clamp(110px,22vh,200px);transform:translateX(-50%);width:min(560px,60vw);text-align:center;font-size:clamp(22px,4.4vh,42px);font-weight:700;color:#d8ff8a;animation:curP .5s infinite alternate}
+#wig .bar{height:26px;border-radius:13px;background:rgba(0,30,10,.55);overflow:hidden;margin-top:6px;border:3px solid rgba(255,255,255,.5)}
+#wigFill{height:100%;width:0;background:linear-gradient(90deg,#9be15d,#f5f56a);transition:width .12s}
+#wigTime{font-size:.7em;color:#fff}
 #cur{position:absolute;left:50%;top:clamp(60px,10vh,96px);transform:translateX(-50%);font-size:clamp(22px,4.5vh,44px);font-weight:700;color:#bff6ff;animation:curP 1s infinite alternate}
 @keyframes curP{to{opacity:.55}}
 @media(max-height:500px){#camWrap{width:14vw}.keys{display:none}.overlay{gap:8px;padding:12px}h1{font-size:46px}#start>p:not(#status){font-size:15px}#start .ver{position:absolute;left:6px;bottom:4px;font-size:12px}button{min-height:44px;padding:8px 28px}#livesBtn{font-size:15px}#devLinks{font-size:14px;padding:4px 12px}#intro{display:none}button.char img{width:60px}}
@@ -140,6 +144,7 @@ body.pk #score .coin{display:none}
   <div id="fx" class="txt"></div>
   <div id="pkBar" class="txt"><span>Prikkie loopt leeg…</span><div class="bar"><div id="pkFill"></div></div></div>
   <div id="cur" class="txt" hidden></div>
+  <div id="wig" class="txt" hidden>🌿 WRIK JE LOS! <span id="wigTime"></span><div class="bar"><div id="wigFill"></div></div></div>
   <div id="energy" class="txt"><span id="energyLbl">Zwemkracht</span><div class="bar"><div id="energyFill"></div></div></div>
 </div>
 <div id="vig"></div><div id="flash"></div>
@@ -161,8 +166,8 @@ body.pk #score .coin{display:none}
   <div class="modes"><button id="goPlay" type="button">Start<small id="goSub"></small></button></div>
   <p id="total" class="txt"></p>
   <div id="chars"></div>
-  <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a> <a href="#" id="boss3">▶ Eindbaas 3: Knijper</a> <a href="#" id="volc">▶ Vulkaan (level 7)</a></div>
-  <p class="ver">Versie 33</p>
+  <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a> <a href="#" id="boss3">▶ Eindbaas 3: Knijper</a> <a href="#" id="volc">▶ Vulkaan (level 7)</a> <a href="#" id="sealLv">▶ Zeehondenbaai (level 10)</a> <a href="#" id="boss4">▶ Eindbaas 4: Snorrie</a></div>
+  <p class="ver">Versie 34</p>
 </div>
 <div id="calib" class="overlay" hidden>
   <h2 id="calTitle" class="txt">Ga klaarstaan</h2>
@@ -1187,6 +1192,117 @@ function updMoray(o, t, dt, playing) {
   jaw.rotation.x = o.snap ? Math.max(.05, jaw.rotation.x - dt * 6) : gape + .55 * lunge;
   if (z > -1 && !o.snap) { o.snap = true; jaw.rotation.x = .05; if (playing) sBite(1.1); }
 }
+/* SEAL (harbour seal): a plump, smooth body, a round head with a short dog-like muzzle, big dark eyes, whiskers,
+   small front flippers and two hind flippers that fan out like a tail. Grey with dark spots, paler belly. Faces -z. */
+const SEAL_ST = [
+  { z: -1.02, w: 0, ht: 0, hb: 0, y: -.02 }, { z: -1.0, w: .06, ht: .05, hb: .05, y: -.02 }, { z: -.95, w: .11, ht: .09, hb: .085, y: -.02 },
+  { z: -.86, w: .15, ht: .14, hb: .12, y: -.01 }, { z: -.76, w: .205, ht: .21, hb: .16, y: .01 }, { z: -.64, w: .22, ht: .23, hb: .18, y: .02 },
+  { z: -.52, w: .21, ht: .21, hb: .2, y: .0 }, { z: -.38, w: .27, ht: .25, hb: .26, y: -.02 }, { z: -.15, w: .35, ht: .31, hb: .32, y: -.02 },
+  { z: .12, w: .37, ht: .32, hb: .33, y: -.02 }, { z: .38, w: .32, ht: .28, hb: .28, y: -.01 }, { z: .6, w: .23, ht: .2, hb: .2, y: 0 },
+  { z: .76, w: .14, ht: .13, hb: .12, y: .01 }, { z: .86, w: .085, ht: .08, hb: .07, y: .01 }, { z: .9, w: 0, ht: 0, hb: 0, y: .01 }];
+const sealTexs = {};
+function sealTex(dark) {   // grey with dark freckles and blotches, pale belly, dark nose and eye patches
+  if (sealTexs[dark]) return sealTexs[dark];
+  const z0 = SEAL_ST[0].z, z1 = SEAL_ST[SEAL_ST.length - 1].z, sp = Array.from({ length: 120 }, () => [Math.random(), Math.random() * 2 - 1, rnd(.008, .03)]);
+  const BACK = dark ? [.3, .3, .3] : [.46, .47, .47], FLANK = dark ? [.45, .44, .42] : [.64, .64, .62], BELLY = [.86, .84, .78];
+  return sealTexs[dark] = loftTex(TEXN, (cy, side, t) => {
+    const z = z0 + (z1 - z0) * t, n = fbm(t * 4, cy * 2 + side * 3);
+    let c = mixc(BELLY, FLANK, SS(cy, -.75, -.25)); c = mixc(c, BACK, SS(cy, .1 + .15 * n, .7));
+    let b = 200;
+    for (const [st, sc, r] of sp) { const d = Math.hypot((t - st) * 1.6, (cy - sc) * .5); if (d < r) { c = mixc(c, [.17, .16, .16], .75 * (1 - d / r) ** .5 * SS(cy, -.6, -.2)); b -= 20; } }
+    if (z < -.93) c = mixc(c, [.08, .07, .07], SS(z, -.93, -.99));   // dark nose
+    if (z < -.8 && z > -.98 && cy < .15) { const wd = Math.sin(t * 900 + cy * 40) > .7 && nz(t, cy, 30) > .5; if (wd) c = mixc(c, [.25, .23, .22], .6); }   // whisker dots on the muzzle
+    c = c.map(v => v * (.93 + .12 * n));
+    return [c[0] * 255, c[1] * 255, c[2] * 255, b + n * 30];
+  });
+}
+const sealMouthM = new THREE.MeshStandardMaterial({ color: 0x24090b, roughness: .8, side: THREE.DoubleSide });
+const whiskM = new THREE.MeshBasicMaterial({ color: 0xe8e4da, transparent: true, opacity: .55 });
+function sealModel(o = {}) {
+  const st = SEAL_ST, [tex, bump] = sealTex(!!o.dark), g = new THREE.Group(), bend = { value: 0 };
+  const skin = bendify(wetSkin({ map: tex, bumpMap: bump, bumpScale: .9, roughness: .35, clearcoat: .9, clearcoatRoughness: .2 }, o.dark ? 'rsealD' : 'rseal'), bend, 'x', .1, .8);
+  g.add(new THREE.Mesh(loftBody(st, 110, 56), skin));
+  const flipM = wetSkin({ color: o.dark ? 0x3a3a3a : 0x5a5a58, roughness: .45 }, 'rsealF');
+  [-1, 1].forEach(sd => {
+    const eb = eyeBall(.052, 0x120a06), ep = surfPt(st, -.76, .3, sd, -.012); eb.position.copy(ep); eb.lookAt(ep.x + sd * 2.2, ep.y + .6, ep.z - 2.4); g.add(eb);
+    const fr = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), flipM); fr.scale.set(.06, .025, .17); const fp = surfPt(st, -.3, -.55, sd, -.01);   // front flipper, pointing back and down
+    fr.position.copy(fp).add(new THREE.Vector3(sd * .06, -.04, .1)); fr.rotation.set(-.35, sd * .5, sd * .6); g.add(fr);
+    const hf = new THREE.Group(); hf.position.set(sd * .03, .01, .86); hf.rotation.y = sd * .38; g.add(hf);   // hind flipper: a fan behind the body
+    const hg = new THREE.SphereGeometry(1, 18, 10), hp = hg.attributes.position;
+    for (let i = 0; i < hp.count; i++) { const x = hp.getX(i), z = hp.getZ(i); hp.setXYZ(i, x * (.07 + .11 * Math.max(0, z)), hp.getY(i) * .025, z * .24 + .22); } hg.computeVertexNormals();
+    const h = new THREE.Mesh(hg, flipM); hf.add(h); g.userData['hind' + (sd > 0 ? 'R' : 'L')] = hf;
+    for (let k = 0; k < 5; k++) {   // whiskers fanning out of the muzzle
+      const wp = surfPt(st, -.9 + k * .012, -.05 - k * .05, sd, -.005), len = .2 - k * .02;
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(.002, .0045, len, 3).translate(0, len / 2, 0), whiskM); w.position.copy(wp);
+      w.rotation.set(-.4 + k * .06, 0, -sd * (1.25 + k * .08)); g.add(w);
+    }
+  });
+  if (o.jaw) {   // a lower jaw that drops open with a NEGATIVE rotation.x (for the boss): dark mouth and little sharp teeth
+    const hinge = new THREE.Group(); hinge.name = 'jaw'; hinge.position.set(0, -.07, -.72); g.add(hinge);
+    const jg = new THREE.SphereGeometry(1, 20, 12).rotateX(Math.PI / 2), jp = jg.attributes.position;
+    for (let i = 0; i < jp.count; i++) { const y = jp.getY(i), z = jp.getZ(i); jp.setXYZ(i, jp.getX(i) * .11 * (1 - Math.max(0, -z) * .3), (y > 0 ? y * .02 : y * .06), z * .14 - .14); } jg.computeVertexNormals();
+    hinge.add(new THREE.Mesh(jg, skin));
+    const tm = new THREE.MeshStandardMaterial({ color: 0xf6f2e6, roughness: .3 }), tgeo = new THREE.ConeGeometry(.012, .04, 5);
+    for (let k = 0; k < 6; k++) { const a = -1 + k * .4, t = new THREE.Mesh(tgeo, tm); t.position.set(Math.sin(a) * .08, .02, -.16 - Math.cos(a) * .08); hinge.add(t);
+      const u = new THREE.Mesh(tgeo, tm); u.rotation.x = Math.PI; u.position.set(Math.sin(a) * .085, -.075, -.88 - Math.cos(a) * .07); g.add(u); }
+    const mo = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), sealMouthM); mo.scale.set(.1, .08, .15); mo.position.set(0, -.1, -.82); g.add(mo);   // dark inside of the mouth, hidden until the jaw drops
+    g.userData.jaw = hinge;
+  }
+  g.userData.bend = bend;
+  g.userData.anim = (pl, t) => { bend.value = Math.sin(pl.phase * .9) * .25; ['hindL', 'hindR'].forEach((k, i) => { g.userData[k].rotation.x = Math.sin(pl.phase * .9 + i * .5) * .25; }); };
+  return g;
+}
+/* SEAWEED WALL: a curtain of seaweed across the whole lane. You swim into it and get stuck: wiggle your arms
+   (or hand, or finger) back and forth fast enough to wriggle free before the time is up. */
+const weedTex = canvasTex(256, (x, s) => {   // one wavy blade: dark olive at the base, golden at the tip, a midrib, see-through outside
+  x.clearRect(0, 0, s, s);
+  for (let y = 0; y < s; y++) { const v = y / s, w = s * (.44 + .1 * Math.sin(v * 22) + .06 * Math.sin(v * 51)) * (v < .08 ? v / .08 : 1);
+    const c = mixc([226, 200, 86], [86, 116, 40], v); x.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`; x.fillRect(s / 2 - w / 2, y, w, 1); }
+  x.fillStyle = 'rgba(40,50,20,.55)'; x.fillRect(s / 2 - 3, 0, 6, s);
+  for (let i = 0; i < 600; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? '255,240,160' : '30,40,10'},.12)`; x.fillRect(Math.random() * s, Math.random() * s, 3, 6); }
+});
+const weedMat = new THREE.MeshStandardMaterial({ map: weedTex, roughness: .7, side: THREE.DoubleSide, alphaTest: .35 });
+const weedGeo = (() => { const g = new THREE.PlaneGeometry(.95, 7, 1, 14), p = g.attributes.position;   // tip at the top, gently twisting
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 3.5, x = p.getX(i); p.setXYZ(i, x * Math.cos(y * .5) + Math.sin(y * .7) * .25, y, x * Math.sin(y * .5)); }
+  g.computeVertexNormals(); return g; })();
+function weedWall() {
+  const g = new THREE.Group(), strands = [];
+  const N = HI ? 84 : 60;
+  for (let i = 0; i < N; i++) { const x = -7.5 + i / (N - 1) * 15 + rnd(-.12, .12);
+    const s = new THREE.Mesh(weedGeo, weedMat); s.position.set(x, 0, rnd(-.7, .5)); s.rotation.y = rnd(-.45, .45); s.scale.set(rnd(.8, 1.2), rnd(.85, 1.15), 1);
+    s.userData = { x0: x, z0: s.position.z, ph: Math.random() * TAU, sy: s.scale.y }; g.add(s); strands.push(s); }
+  g.userData.strands = strands; return g;
+}
+let weedHold = null, wigRate = 0;   // weedHold: the wall you are stuck in right now
+function weedStart(o, t, L0) {
+  weedHold = { o, t0: t, w0: inp.wig, need: L0.weedNeed || 7, lim: L0.weedTime || 5.5, last: inp.wig }; wigRate = 0;
+  sTangle(); camShake(.15); $('wig').hidden = false; $('wigFill').style.width = '0%';
+}
+function weedEnd(win) {
+  const h = weedHold; weedHold = null; $('wig').hidden = true; if (!h) return;
+  const o = h.o; o.done = true; o.res = !!win; o.tear = 0; if (win === null) return;
+  total++; sRip();
+  if (win) { ok++; sCheer(); burst(player.position); cheer('Los!'); flash('rgba(200,255,120,.35)'); $('score').classList.remove('pop'); void $('score').offsetWidth; $('score').classList.add('pop'); }
+  else { stumble = .7; fxText('Te laat!', '#ff6b7a'); flash('rgba(255,80,110,.4)'); loseLife(); }
+}
+function weedTick(t, dt) {
+  const h = weedHold, got = inp.wig - h.w0, el = t - h.t0;
+  wigRate += ((inp.wig - h.last) / Math.max(dt, 1e-3) - wigRate) * Math.min(1, dt * 4); if (inp.wig > h.last) sRustle(); h.last = inp.wig;
+  $('wigFill').style.width = (Math.min(1, got / h.need) * 100).toFixed(0) + '%'; $('wigTime').textContent = Math.max(0, Math.ceil(h.lim - el)) + 's';
+  if (got >= h.need) weedEnd(true); else if (el > h.lim) weedEnd(false);
+}
+const sRustle = () => noise(.12, { vol: .16, f: 2600, q: .7, type: 'bandpass' });
+const sRip = () => { noise(.35, { vol: .45, f: 1800, f2: 400, q: .6, type: 'bandpass' }); glide(300, 120, .3, { type: 'sawtooth', vol: .08 }); };
+const sTangle = () => { noise(.5, { vol: .3, f: 900, q: .5, type: 'bandpass' }); glide(220, 160, .5, { type: 'triangle', vol: .12 }); };
+function updWeed(o, t, dt) {
+  const st = o.g.userData.strands, held = weedHold && weedHold.o === o;
+  for (const s of st) { const u = s.userData, near = 1 - THREE.MathUtils.smoothstep(Math.abs(u.x0 - pl.x), .6, 2.4);
+    let rz = Math.sin(t * 1.3 + u.ph) * .07, sy = u.sy;
+    if (held) rz += THREE.MathUtils.clamp((pl.x - u.x0) * .3, -.5, .5) * near + Math.sin(t * 34 + u.ph) * Math.min(.18, wigRate * .03) * near;   // wrapped around the turtle, shaking along
+    if (o.tear !== undefined) { const k = Math.min(1, o.tear); rz += -Math.sign(pl.x - u.x0 || 1) * 1.5 * k * near; sy *= 1 - .45 * k * near; }   // torn open
+    s.rotation.z = rz; s.scale.y = sy; }
+  if (o.tear !== undefined) o.tear += dt * 3;
+}
 function sharkObstacle() { if (!SHARK_BASE) SHARK_BASE = sharkModel({ jaw: true }); return SHARK_BASE.clone(); }
 function makeObstacle(type) {
   const g = new THREE.Group(); g.userData.type = type;
@@ -1230,6 +1346,8 @@ function makeObstacle(type) {
     for (const y of [.75, 2.2, 3.65]) for (let i = 0; i < 7; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: i < 2 ? 0xffe0a0 : 0xff7a2a, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
       m.position.set(5.6 - i * 1.05, y, 0); m.userData.s = 2.4 - i * .18; m.userData.ph = Math.random() * TAU; g.add(m); sp.push(m); }
     g.userData.fl = fl; g.userData.sp = sp;
+  } else if (type === 'weed') { // a wall of seaweed across the whole lane: you get stuck and have to wriggle free
+    const w = weedWall(); g.add(w); g.userData.strands = w.userData.strands;
   } else if (type === 'crab') { // a crab leaps at you: punch it away
     const c = crabModel(); c.scale.setScalar(1.9); g.add(c); g.userData.crab = c;
   } else if (type === 'moray') { // moray eel out of a cave on one side: get to the other side (the group is turned around for the left)
@@ -1245,7 +1363,7 @@ function makeObstacle(type) {
   }
   g.visible = false; scene.add(g); return g;
 }
-const pool = { up: [], down: [], side: [], shark: [], mast: [], jet: [], crab: [], moray: [] };
+const pool = { up: [], down: [], side: [], shark: [], mast: [], jet: [], crab: [], moray: [], weed: [] };
 for (const t in pool) for (let i = 0; i < 3; i++) pool[t].push(makeObstacle(t));
 let obs = [];
 let lastPred = '';   // a predator is sometimes the shark, sometimes the moray: mostly taking turns
@@ -1261,6 +1379,7 @@ function spawn(type) {
   if (type === 'jet') { o.side = Math.random() < .5 ? -1 : 1; g.rotation.y = o.side > 0 ? 0 : Math.PI; }
   if (type === 'moray') { o.side = Math.random() < .5 ? -1 : 1; o.ph = Math.random() * TAU; const eel = g.userData.eel;   // the eel is symmetric: just put it (and its rock) on the chosen side
     g.userData.rock.position.x = o.side * MOR_X; eel.position.set(o.side * MOR_X, -4.6, 0); eel.rotation.set(0, -o.side * .75, 0); eel.scale.setScalar(MOR_S); eel.userData.jaw.rotation.x = .2; sMoray(); }
+  if (type === 'weed') { o.tear = undefined; g.userData.strands.forEach(m => { m.rotation.z = 0; m.scale.y = m.userData.sy; }); }
   if (type === 'crab') { o.fly = 0; g.rotation.set(0, 0, 0); g.position.set(rnd(-1.5, 1.5), .35, -100); }
   if (type === 'mast') { o.side = Math.random() < .5 ? -1 : 1; g.userData.beam.rotation.z = -o.side * MAST_A; g.userData.beam.scale.x = 1; g.userData.sail.position.z = 0; }
   obs.push(o); return o;
@@ -1778,6 +1897,94 @@ function updateKn(dt, t, playing) {
   }
 }
 function whooshAt() { noise(.4, { vol: .35, f: 400, f2: 2000, q: .8, type: 'bandpass' }); }
+/* ================= boss 4: Snorrie the seal =================
+   He looks at you, a red circle shows where he will bite... then he shoots forward and snaps: be out of the circle!
+   After 2 or 3 bites he is out of breath: a target appears, "STOMP NU!", and a punch takes off one of his 5 lives */
+const SN_N = 5, SN_Z = -16, SN_S = 6.5, SN_Y = 4.1;
+const ringTex = canvasTex(256, (x, s) => { x.clearRect(0, 0, s, s); x.lineWidth = 18; x.strokeStyle = '#ff3b30'; x.beginPath(); x.arc(128, 128, 104, 0, TAU); x.stroke();
+  x.lineWidth = 8; x.setLineDash([22, 16]); x.beginPath(); x.arc(128, 128, 76, 0, TAU); x.stroke(); });
+const snRing = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex, transparent: true, opacity: .9, depthTest: false, fog: false })); snRing.visible = false; snRing.scale.setScalar(2.5); scene.add(snRing);
+const snorrie = (() => { const g = new THREE.Group(), m = sealModel({ jaw: true }); m.rotation.y = Math.PI; g.add(m); g.userData.seal = m; g.rotation.order = 'YXZ'; g.visible = false; scene.add(g);
+  const tg = canvasTex(256, (x) => { for (const [r, col] of [[120, '#ff3b30'], [96, '#ffffff'], [72, '#ff3b30'], [48, '#ffffff'], [24, '#ff3b30']]) { x.fillStyle = col; x.beginPath(); x.arc(128, 128, r, 0, TAU); x.fill(); } });
+  const target = new THREE.Sprite(new THREE.SpriteMaterial({ map: tg, transparent: true, opacity: 0, depthTest: false, fog: false })); target.position.set(0, .15, .7); target.scale.setScalar(.42); g.add(target); g.userData.target = target;
+  return g; })();
+const sn = { state: 'off', t: 0, hits: 0, phase: 'wait', pt: 0, left: 2, flinch: 0, tx: 0, ty: 1.6, from: new THREE.Vector3(), home: new THREE.Vector3() };
+function snReset() { sn.state = 'off'; snorrie.visible = false; snRing.visible = false; }
+function snStart() { snReset(); Object.assign(sn, { state: 'enter', t: 0, hits: 0, phase: 'wait', pt: 1, left: 2, flinch: 0 }); snorrie.visible = true; snorrie.position.set(0, -6, -60); snorrie.rotation.set(0, 0, 0); snorrie.scale.setScalar(SN_S); updateScore(); }
+const sBark = () => { [0, .2].forEach(d => { glide(360, 240, .15, { type: 'sawtooth', vol: .16, delay: d }); glide(372, 250, .15, { type: 'square', vol: .06, delay: d }); noise(.13, { vol: .22, f: 1000, q: 1.4, type: 'bandpass', delay: d }); }); };
+function updateSn(dt, t, playing) {
+  if (sn.state === 'off') return;
+  const g = snorrie, m = g.userData.seal, jaw = m.userData.jaw, tgt = g.userData.target; sn.t += dt;
+  m.userData.anim({ phase: t * (sn.phase === 'lunge' ? 9 : 4) }, t);
+  if (sn.state === 'enter') {
+    const k = Math.min(1, sn.t / 3), e = THREE.MathUtils.smootherstep(k, 0, 1); g.position.set(0, -6 + (SN_Y + 6) * e, -60 + (SN_Z + 60) * e); g.rotation.set(-(1 - e) * .6, 0, 0);
+    if (sn.t > .4 && !sn.barked) { sn.barked = true; sBark(); }
+    if (k >= 1 && bannerT <= 0) { sn.state = 'fight'; sn.phase = 'wait'; sn.pt = .8; sn.barked = false; }
+    return;
+  }
+  if (sn.state === 'beaten') {   // rolls over and swims off, up and away
+    g.rotation.z += dt * 4; g.position.y += dt * 3; g.position.z -= dt * 12; tgt.material.opacity = 0; snRing.visible = false;
+    if (sn.t > 2.8) { g.visible = false; sn.state = 'gone'; $('prompt').classList.remove('on'); }
+    return;
+  }
+  sn.pt -= dt; sn.flinch = Math.max(0, sn.flinch - dt * 2);
+  sn.home.set(Math.sin(t * .8) * 2.2, SN_Y + Math.sin(t * 1.6) * .35, SN_Z - sn.flinch * 4);
+  const look = (x, y, z) => { const dx = x - g.position.x, dy = y - g.position.y, dz = Math.max(.5, z - g.position.z); g.rotation.y = Math.atan2(dx, dz) * .8; g.rotation.x = -Math.atan2(dy, dz) * .6; };
+  if (sn.phase === 'wait' || sn.phase === 'aim' || sn.phase === 'tired') g.position.lerp(sn.home, Math.min(1, dt * 4));
+  if (sn.phase === 'wait') { look(pl.x, pl.y, 0); g.rotation.z = Math.sin(t * 1.3) * .1; jaw.rotation.x = -.05;
+    if (sn.pt <= 0) {
+      if (sn.left > 0) { sn.left--; sn.phase = 'aim'; sn.pt = Math.max(.85, 1.25 - sn.hits * .08); sn.tx = THREE.MathUtils.clamp(pl.x, -2.6, 2.6); sn.ty = THREE.MathUtils.clamp(pl.y, .7, 3.7);
+        snRing.position.set(sn.tx, sn.ty, .3); snRing.visible = true; sBark(); knPrompt('🦭 HAP!', 'Ga weg uit de rode cirkel!', '#ff6b7a'); }
+      else { sn.phase = 'tired'; sn.pt = 2.6; knPrompt('👊 STOMP NU!', MOVES[camMode].punch.s.replace(/^./, c => c.toUpperCase()), '#ffd23f'); sAlert('crab'); inp.punchT = -9; }
+    }
+  } else if (sn.phase === 'aim') {   // stares at the circle, mouth opening, shaking with excitement
+    look(sn.tx, sn.ty, 0); const k = 1 - sn.pt / 1.25; jaw.rotation.x = -.15 - .35 * k; g.rotation.z = Math.sin(t * 28) * .04 * k;
+    snRing.scale.setScalar(2.5 * (1 + .08 * Math.sin(t * 16))); snRing.material.opacity = .6 + .4 * Math.abs(Math.sin(t * 8));
+    if (sn.pt <= 0) { sn.phase = 'lunge'; sn.pt = .42; sn.from.copy(g.position); whooshAt(); }
+  } else if (sn.phase === 'lunge') {   // shoots at the circle and SNAPS
+    const k = THREE.MathUtils.clamp(1 - sn.pt / .42, 0, 1), e = k * k;
+    g.position.set(sn.from.x + (sn.tx - sn.from.x) * e, sn.from.y + (sn.ty - .3 - sn.from.y) * e, sn.from.z + (-6.8 - sn.from.z) * e); look(sn.tx, sn.ty, 0);
+    jaw.rotation.x = -.75 * Math.min(1, k * 2);
+    if (sn.pt <= 0) {
+      jaw.rotation.x = 0; sBite(1.3); camShake(.3); snRing.visible = false; $('prompt').classList.remove('on');
+      const hit = playing && Math.hypot(pl.x - sn.tx, pl.y - sn.ty) < 1.25;
+      if (hit) { stumble = .7; fxText('Hap!', '#ff6b7a'); flash('rgba(255,80,110,.45)'); loseLife(); }
+      else if (Math.random() < .5) cheer(); else fxText('Ontweken!', '#5cf2a0');
+      sn.phase = 'back'; sn.pt = .8; sn.from.copy(g.position);
+    }
+  } else if (sn.phase === 'back') {
+    const k = 1 - sn.pt / .8; g.position.lerpVectors(sn.from, sn.home, THREE.MathUtils.smootherstep(k, 0, 1)); jaw.rotation.x = -.05;
+    if (sn.pt <= 0) { sn.phase = 'wait'; sn.pt = rnd(.5, .9); }
+  } else if (sn.phase === 'tired') {   // out of breath: rolls a bit on his side, a target on his face
+    look(pl.x, pl.y, 0); g.rotation.z = .5 + Math.sin(t * 3) * .15; jaw.rotation.x = -.2;
+    tgt.material.opacity = Math.min(1, tgt.material.opacity + dt * 5); tgt.scale.setScalar(.42 * (1 + .12 * Math.sin(t * 9)));
+    if (playing && t - inp.punchT < .3) {
+      inp.punchT = -9; sn.hits++; sn.flinch = 1; tgt.material.opacity = 0;
+      sPunch(); sBark(); camShake(.45); flash('rgba(255,200,80,.5)'); burst(new THREE.Vector3(g.position.x, g.position.y, g.position.z + 3)); updateScore();
+      if (sn.hits >= SN_N) { sn.state = 'beaten'; sn.t = 0; coins += 10; addTotal(10); fxText('Snorrie verslagen!', '#5cf2a0'); say('Amazing!', 1); sStar(); knPrompt('🦭 VERSLAGEN!', 'Snorrie is verslagen!', '#5cf2a0'); return; }
+      fxText(`RAAK! ${sn.hits}/${SN_N}`, '#ffd23f'); if (Math.random() < .6) cheer();
+      sn.phase = 'wait'; sn.pt = 1.1; sn.left = sn.hits >= 3 ? 3 : 2; $('prompt').classList.remove('on');
+    } else if (sn.pt <= 0) { tgt.material.opacity = 0; fxText('Te laat!', '#ff6b7a'); sn.phase = 'wait'; sn.pt = .6; sn.left = sn.hits >= 3 ? 3 : 2; $('prompt').classList.remove('on'); }
+  }
+}
+/* the seal levels: tall golden kelp along the sides and seals playing in the background */
+const gkelp = Array.from({ length: HI ? 22 : 14 }, (_, i) => { const g = new THREE.Group(), sd = i % 2 ? 1 : -1;
+  for (let k = 0; k < 3; k++) { const s = new THREE.Mesh(weedGeo, weedMat); s.position.set(rnd(-.6, .6), 0, rnd(-.6, .6)); s.scale.set(1.1, rnd(1.3, 1.9), 1); s.rotation.y = rnd(0, TAU); g.add(s); }
+  g.userData.side = sd; g.position.set(sd * rnd(5.5, 14), 0, -8 - i * 120 / (HI ? 22 : 14)); g.visible = false; scene.add(g); return g; });
+const bgSeals = Array.from({ length: HI ? 6 : 4 }, (_, i) => { const m = sealModel({ dark: i % 3 === 2 }); m.scale.setScalar(rnd(1.4, 1.9)); m.visible = false; scene.add(m);
+  m.userData.sw = { ph: Math.random() * TAU, vx: 0 }; return m; });
+function sealSpawn(m, far) { const sd = pick([-1, 1]); m.userData.sw.vx = -sd * rnd(2.5, 4.5); m.position.set(sd * rnd(12, 20), rnd(2, 7), far ? rnd(-70, -25) : rnd(-60, -22)); }
+bgSeals.forEach(m => sealSpawn(m, true));
+function updateSealWorld(dt, t, speed, L0) {
+  const on = !!L0.seal;
+  gkelp.forEach(g => { g.visible = on; if (!on) return; g.position.z += speed * dt; if (g.position.z > 14) { g.position.z -= 125; g.position.x = g.userData.side * rnd(5.5, 14); }
+    g.children.forEach((s, k) => { s.rotation.z = Math.sin(t * 1.1 + k + g.position.x) * .08; }); });
+  bgSeals.forEach((m, i) => { m.visible = on; if (!on) return; const w = m.userData.sw;
+    m.position.x += w.vx * dt; m.position.z += speed * dt * .35; m.position.y += Math.sin(t * 1.2 + w.ph) * dt * .8;
+    m.rotation.set(Math.sin(t * 1.2 + w.ph) * .25, Math.atan2(-w.vx, -speed * .35) , Math.sin(t * .7 + w.ph) * .3);
+    m.userData.anim({ phase: t * 5 + w.ph }, t);
+    if (Math.abs(m.position.x) > 22 || m.position.z > 10) sealSpawn(m, false); });
+}
 /* ================= wreck backdrop + current (levels 5 and 6) ================= */
 function wreckModel() {
   const g = new THREE.Group();
@@ -1853,6 +2060,8 @@ const THEMES = [
   { fog: 0x1aa0c8, top: 0xb8f4ff, deep: 0x05406a, dens: .024, hemi: 1.6, caus: 1.1 },  // rapids: bright, fast water
   { fog: 0x1f8f86, top: 0xbfffe8, deep: 0x053a46, dens: .018, hemi: 1.6, caus: 1 },    // Prikkie's bubble garden
   { fog: 0x3a160c, top: 0xff8a4a, deep: 0x0d0403, dens: .03, hemi: 1.05, caus: .25, lava: 1 },   // volcano: dark, red-orange glow
+  { fog: 0x2f6e52, top: 0xe8f5a8, deep: 0x0b2a1e, dens: .027, hemi: 1.5, caus: 1.15 },   // kelp forest: green-gold, sunlight through the kelp
+  { fog: 0x24505a, top: 0xb8e6e0, deep: 0x081c22, dens: .032, hemi: 1.25, caus: .8 },   // storm gully: grey-green and darker
 ];
 const LEVELS = [
   { name: 'Level 1', theme: 'Koraalrif', moves: ['swim', 'up'], types: ['up'], dur: 30, speed: 1 },
@@ -1867,6 +2076,10 @@ const LEVELS = [
   { name: 'Level 8', theme: 'Krabbenveld', sub: 'Krabbenveld — sla de krabben weg!', tip: '🦀 een krab springt op je af: STOMP hem weg!', moves: ['jet', 'punch'], types: ['jet', 'crab', 'crab', 'up', 'down'], dur: 38, speed: 1.45, shark: 0, th: 8, volcano: true },
   { name: 'Level 9', theme: 'Zwarte rokers', sub: 'Zwarte rokers — alles door elkaar, en sneller!', tip: '🔥 stralen, 🦀 krabben en 🦈 haaien: hou vol!', moves: ['up', 'down', 'jet', 'punch'], types: ['up', 'down', 'side', 'jet', 'crab'], dur: 40, speed: 1.65, shark: .2, gap: .9, th: 8, volcano: true },
   { name: 'Eindbaas 3!', theme: 'Knijper de reuzenkrab', sub: `Knijper de reuzenkrab — ontwijk zijn scharen en stomp hem ${6} keer!`, tip: '🦀 rode schaar = ga naar de <b>andere</b> kant · 🎯 doelwit = STOMP!', moves: ['side', 'punch'], types: [], dur: 0, speed: .8, boss: 'knijper', th: 8, volcano: true },
+  { name: 'Level 10', theme: 'Zeehondenbaai', sub: 'Zeehondenbaai — pas op voor muren van zeewier!', tip: '🌿 vast in het zeewier? <b>Zwaai je armen</b> heen en weer om los te komen!', moves: ['up', 'side', 'wiggle'], types: ['up', 'side', 'weed', 'up', 'side', 'weed', 'down'], dur: 35, speed: 1.45, shark: .12, th: 9, seal: true, weedNeed: 6, weedTime: 6 },
+  { name: 'Level 11', theme: 'Wierwoud', sub: 'Wierwoud — overal zeewier, wrik je snel los!', tip: '🌿 hier zit het zeewier dichter: sneller wrikken!', moves: ['up', 'down', 'side', 'wiggle'], types: ['weed', 'up', 'down', 'weed', 'side', 'weed'], dur: 38, speed: 1.55, shark: .2, gap: .95, th: 9, seal: true, weedNeed: 8, weedTime: 5 },
+  { name: 'Level 12', theme: 'Stormgeul', sub: 'Stormgeul — stroming, zeewier en murenes!', tip: '🌊 de stroming duwt je opzij · 🌿 zeewier: wrikken!', moves: ['up', 'down', 'side', 'wiggle'], types: ['weed', 'up', 'down', 'side', 'weed', 'mast'], dur: 40, speed: 1.65, shark: .25, gap: .9, th: 10, seal: true, current: true, weedNeed: 10, weedTime: 4.5 },
+  { name: 'Eindbaas 4!', theme: 'Snorrie de zeehond', sub: `Snorrie de zeehond — ontwijk zijn happen en stomp hem ${SN_N} keer!`, tip: '🦭 rode cirkel = daar hapt hij: ga eruit! · 🎯 doelwit = STOMP!', moves: ['side', 'up', 'punch'], types: [], dur: 0, speed: .8, boss: 'snorrie', th: 9, seal: true },
 ];
 const MOVES = {
   far: {
@@ -1876,6 +2089,7 @@ const MOVES = {
     side: { b: 'Opzij', s: 'stap opzij!', pose: 'dodge' },
     jet: { b: 'Hete straal', s: 'ga naar de andere kant!', pose: 'dodge' },
     punch: { b: 'Stompen', s: 'sla een arm opzij!', pose: 'punch' },
+    wiggle: { b: 'Loswrikken', s: 'zwaai je armen heen en weer!', pose: 'wiggle' },
   },
   near: {
     swim: { b: 'Sturen', s: 'hou je hand in beeld', pose: 'wave' },
@@ -1884,11 +2098,12 @@ const MOVES = {
     side: { b: 'Opzij', s: 'hand opzij!', pose: 'lean' },
     jet: { b: 'Hete straal', s: 'hand naar de andere kant!', pose: 'lean' },
     punch: { b: 'Stompen', s: 'maak een vuist!', pose: 'lean' },
+    wiggle: { b: 'Loswrikken', s: 'schud je hand heen en weer!', pose: 'wave' },
   },
 };
 const PROMPTS = {
-  far: { moray: ['MURENE!', 'Ga naar de andere kant!', '#c8e04a'], jet: ['HETE STRAAL!', 'Ga naar de andere kant!', '#ff8a3d'], crab: ['KRAB!', 'Sla een arm opzij!', '#ff5a3d'], up: ['OMHOOG!', 'Handen omhoog!', '#ffd45c'], down: ['DUIKEN!', 'Buk!', '#ff8fd8'], side: ['OPZIJ!', 'Stap opzij!', '#7ff3ff'], shark: ['HAAI!', 'Handen omhoog, buk of stap opzij!', '#ff6b6b'], mast: ['MAST!', 'Omhoog, buk of opzij: blijf niet in het midden!', '#ffb36b'] },
-  near: { moray: ['MURENE!', 'Hand naar de andere kant!', '#c8e04a'], jet: ['HETE STRAAL!', 'Hand naar de andere kant!', '#ff8a3d'], crab: ['KRAB!', 'Maak een vuist!', '#ff5a3d'], up: ['OMHOOG!', 'Hand omhoog!', '#ffd45c'], down: ['DUIKEN!', 'Hand omlaag!', '#ff8fd8'], side: ['OPZIJ!', 'Hand opzij!', '#7ff3ff'], shark: ['HAAI!', 'Hand omhoog of omlaag!', '#ff6b6b'], mast: ['MAST!', 'Ga naar een hoek zonder mast!', '#ffb36b'] },
+  far: { weed: ['ZEEWIER!', 'Vast? Zwaai je armen heen en weer!', '#c8f05a'], moray: ['MURENE!', 'Ga naar de andere kant!', '#c8e04a'], jet: ['HETE STRAAL!', 'Ga naar de andere kant!', '#ff8a3d'], crab: ['KRAB!', 'Sla een arm opzij!', '#ff5a3d'], up: ['OMHOOG!', 'Handen omhoog!', '#ffd45c'], down: ['DUIKEN!', 'Buk!', '#ff8fd8'], side: ['OPZIJ!', 'Stap opzij!', '#7ff3ff'], shark: ['HAAI!', 'Handen omhoog, buk of stap opzij!', '#ff6b6b'], mast: ['MAST!', 'Omhoog, buk of opzij: blijf niet in het midden!', '#ffb36b'] },
+  near: { weed: ['ZEEWIER!', 'Vast? Schud je hand heen en weer!', '#c8f05a'], moray: ['MURENE!', 'Hand naar de andere kant!', '#c8e04a'], jet: ['HETE STRAAL!', 'Hand naar de andere kant!', '#ff8a3d'], crab: ['KRAB!', 'Maak een vuist!', '#ff5a3d'], up: ['OMHOOG!', 'Hand omhoog!', '#ffd45c'], down: ['DUIKEN!', 'Hand omlaag!', '#ff8fd8'], side: ['OPZIJ!', 'Hand opzij!', '#7ff3ff'], shark: ['HAAI!', 'Hand omhoog of omlaag!', '#ff6b6b'], mast: ['MAST!', 'Ga naar een hoek zonder mast!', '#ffb36b'] },
 };
 let camMode = 'far'; try { const m = localStorage.getItem('aqua-mode'); camMode = m === 'near' || m === 'touch' ? m : 'far'; } catch (e) {}
 // swipe mode: the same words as the hand mode, but with a finger on the screen
@@ -1897,6 +2112,7 @@ for (const k in ATTACKS) ATTACKS[k].touch = ATTACKS[k].near.map(swipeTxt);
 for (const k in PROMPTS.near) (PROMPTS.touch ||= {})[k] = PROMPTS.near[k].map(swipeTxt);
 MOVES.touch = {}; for (const k in MOVES.near) MOVES.touch[k] = { ...MOVES.near[k], b: MOVES.near[k].b, s: swipeTxt(MOVES.near[k].s) };
 MOVES.touch.punch.s = 'tik op het scherm!'; MOVES.touch.jet.s = 'veeg naar de andere kant!'; PROMPTS.touch.jet = ['HETE STRAAL!', 'Veeg naar de andere kant!', '#ff8a3d']; PROMPTS.touch.moray = ['MURENE!', 'Veeg naar de andere kant!', '#c8e04a']; PROMPTS.touch.crab = ['KRAB!', 'Tik op het scherm!', '#ff5a3d'];
+MOVES.touch.wiggle.s = 'veeg snel heen en weer!'; PROMPTS.touch.weed = ['ZEEWIER!', 'Vast? Veeg snel heen en weer!', '#c8f05a'];
 const POSES = {
   run: { head: [0, -.95], sh: [0, -.75], hip: [0, -.4], lh: [-.3, -.5], rh: [.3, -.9], lf: [-.35, 0], rf: [.25, -.25] },
   jump: { head: [0, -1.15], sh: [0, -.95], hip: [0, -.6], lh: [-.45, -1.25], rh: [.45, -1.25], lf: [-.3, -.3], rf: [.3, -.3] },
@@ -1907,6 +2123,7 @@ const POSES = {
   nod: { nl: 1, head: [0, -.95], sh: [0, -.72], hip: [0, -.2], lh: [-.3, -.3], rh: [.4, -.05] },
   lean: { nl: 1, head: [0, -.95], sh: [0, -.72], hip: [0, -.2], lh: [-.3, -.3], rh: [.75, -.75] },
   punch: { head: [0, -.95], sh: [0, -.75], hip: [0, -.4], lh: [-.3, -.45], rh: [.72, -.76], lf: [-.25, 0], rf: [.25, 0] },
+  wiggle: { head: [0, -.95], sh: [0, -.75], hip: [0, -.4], lh: [-.6, -1.0], rh: [.6, -.5], lf: [-.25, 0], rf: [.25, 0] },
 };
 function handSvg(move, touch) {
   const fingers = [-.22, -.075, .075, .22].map((x, i) => `<rect x="${(x - .055).toFixed(3)}" y="${(i === 0 || i === 3 ? -.92 : -1.0)}" width=".11" height=".5" rx=".055"/>`).join('');
@@ -1917,7 +2134,7 @@ function handSvg(move, touch) {
     const fist = `<g fill="#fff"><rect x="-.34" y="-.78" width=".68" height=".62" rx=".2"/>${[-.24, -.08, .08, .24].map(x => `<circle cx="${x}" cy="-.8" r=".09"/>`).join('')}<rect x="-.36" y="-.55" width=".3" height=".14" rx=".07"/></g>`;
     return `<svg viewBox="-1.1 -1.6 2.2 2.2">${fist}<g stroke="#ffb03a" stroke-width=".08" stroke-linecap="round"><line x1="-.55" y1="-.95" x2="-.85" y2="-1.2"/><line x1=".55" y1="-.95" x2=".85" y2="-1.2"/><line x1="0" y1="-1.05" x2="0" y2="-1.4"/></g></svg>`;
   }
-  const arrows = { up: arrow(0, -1.12, 0, -1.5), jet: arrow(-.45, -.35, -.95, -.35) + arrow(.45, -.35, .95, -.35), punch: '<circle cx="0" cy="-.49" r=".3" fill="none"/><circle cx="0" cy="-.49" r=".45" fill="none" opacity=".5"/>', down: arrow(0, .12, 0, .5), side: arrow(-.45, -.35, -.95, -.35) + arrow(.45, -.35, .95, -.35),
+  const arrows = { up: arrow(0, -1.12, 0, -1.5), jet: arrow(-.45, -.35, -.95, -.35) + arrow(.45, -.35, .95, -.35), punch: '<circle cx="0" cy="-.49" r=".3" fill="none"/><circle cx="0" cy="-.49" r=".45" fill="none" opacity=".5"/>', wiggle: arrow(-.4, -.35, -.95, -.35) + arrow(.4, -.35, .95, -.35) + arrow(-.4, -.75, -.95, -.75) + arrow(.4, -.75, .95, -.75), down: arrow(0, .12, 0, .5), side: arrow(-.45, -.35, -.95, -.35) + arrow(.45, -.35, .95, -.35),
     swim: arrow(-.5, -.2, -.95, -.55) + arrow(.5, -.2, .95, -.55) + arrow(-.5, -.05, -.95, .3) + arrow(.5, -.05, .95, .3) }[move] || '';
   const phone = `<rect x="-.4" y="-1" width=".8" height="1.02" rx=".12" fill="none" stroke="#fff" stroke-width=".07"/><circle cx="0" cy="-.49" r=".15" fill="#fff"/>`;
   return `<svg viewBox="-1.1 -1.6 2.2 2.2">${touch ? phone : hand}<g stroke="#7ff3ff" stroke-width=".08" stroke-linecap="round" stroke-linejoin="round">${arrows}</g></svg>`;
@@ -2191,7 +2408,7 @@ const sPunch = () => { noise(.06, { vol: .7, f: 1800, f2: 300 }); glide(260, 60,
 const sPinch = () => { sBite(1); noise(.05, { vol: .5, f: 4200, q: 2, type: 'bandpass', delay: .12 }); glide(700, 300, .2, { type: 'square', vol: .08, delay: .1 }); };
 const sShark = () => { sGrowl(1.6); [0, .55, .95, 1.25, 1.5].forEach((d, i) => glide(i % 2 ? 46 : 44, (i % 2 ? 46 : 44) * .98, .35, { type: 'sawtooth', vol: .18, delay: d })); };   // da-dum… da-dum
 const sChomp = () => { sBite(1.4); setTimeout(() => sBite(1.1), 170); sGrowl(.7); };
-const sAlert = type => { if (type === 'shark') return; if (type === 'moray') return; const f = { up: 880, down: 587, side: 740, mast: 660, jet: 523, crab: 988 }[type] || 700; beep([f, f], .09, 'sine', .12); };
+const sAlert = type => { if (type === 'shark') return; if (type === 'moray') return; const f = { up: 880, down: 587, side: 740, mast: 660, jet: 523, crab: 988, weed: 494 }[type] || 700; beep([f, f], .09, 'sine', .12); };
 const sCoin = (n, big) => big ? beep([1046, 1318, 1568, 2093, 2637], .06, 'triangle', .2) : beep([1318 * Math.pow(2, Math.min(n, 12) / 24), 1976 * Math.pow(2, Math.min(n, 12) / 24)], .06, 'square', .07);
 const sStar = () => { beep([784, 1046, 1318, 1568, 2093], .09, 'triangle', .22); sBubbles(5); };
 const sHeart = () => beep([523, 784, 1046], .12, 'sine', .22);
@@ -2199,9 +2416,14 @@ const sLevel = () => beep([523, 659, 784, 1046], .12, 'triangle', .2);
 const sBlub = () => beep([rnd(500, 900)], .05, 'sine', .05);
 
 /* ================= input: camera pose or keyboard ================= */
-const inp = { punchT: -9, punchDir: 0, armOut: false, fist: false, lane: 0, jumpT: -9, duckT: -9, dodgeT: -9, jumping: false, ducking: false, energy: 0, handsUpT: 0, present: false };
+const inp = { wig: 0, punchT: -9, punchDir: 0, armOut: false, fist: false, lane: 0, jumpT: -9, duckT: -9, dodgeT: -9, jumping: false, ducking: false, energy: 0, handsUpT: 0, present: false };
 const keys = {};
-addEventListener('keydown', e => { if (e.repeat) return; keys[e.code] = true; if (e.code === 'Space') { inp.jumpT = now(); e.preventDefault(); } if (e.code === 'KeyF') toggleFs(); if (e.code === 'KeyP') { inp.punchT = now(); inp.punchDir = pick([-1, 1]); } });
+/* wiggling: count how often a hand turns back (left-right-left…), so slow drifting or a shaky camera doesn't count */
+const wigS = {};
+function wigTrack(k, v, thr, add) { const s = wigS[k] || (wigS[k] = { ext: v, dir: 1 });
+  if (s.dir > 0) { if (v > s.ext) s.ext = v; else if (s.ext - v > thr) { s.dir = -1; s.ext = v; inp.wig += add; } }
+  else { if (v < s.ext) s.ext = v; else if (v - s.ext > thr) { s.dir = 1; s.ext = v; inp.wig += add; } } }
+addEventListener('keydown', e => { if (e.repeat) return; keys[e.code] = true; if (/^(ArrowLeft|ArrowRight|KeyA|KeyD)$/.test(e.code)) inp.wig++; if (e.code === 'Space') { inp.jumpT = now(); e.preventDefault(); } if (e.code === 'KeyF') toggleFs(); if (e.code === 'KeyP') { inp.punchT = now(); inp.punchDir = pick([-1, 1]); } });
 addEventListener('keyup', e => { keys[e.code] = false; });
 
 const video = $('cam'), sk = $('skel'), sx = sk.getContext('2d');
@@ -2432,6 +2654,7 @@ function readPoseResult(res) {
   for (const [w, sh] of [[L.lWr, L.lSh], [L.rWr, L.rSh]]) { const W = lm[w], S = lm[sh]; if (W.visibility < .4) continue;
     const dx = Math.abs(W.x - S.x), dy = W.y - S.y; if (dx > base.sw * 1.05 && dy > -.22 * h && dy < .3 * h) out = Math.sign((1 - W.x) - (1 - S.x)) || 1; }
   if (out && !inp.armOut) { inp.punchT = t; inp.punchDir = out; }
+  for (const [w, k] of [[L.lWr, 'l'], [L.rWr, 'r']]) if (lm[w].visibility > .3) { wigTrack(k + 'x', lm[w].x, base.sw * .45, .5); wigTrack(k + 'y', lm[w].y, base.sw * .6, .5); }   // waving arms: to wriggle out of the seaweed
   inp.armOut = !!out;
   // swim speed: any movement helps, but standing still still swims
   hist.push({ t, x: hipX, y: shY, w: wrY }); while (hist.length && t - hist[0].t > 1) hist.shift();
@@ -2484,6 +2707,7 @@ function readHand() {
   follow(tx, ty, d);
   inp.jumping = inp.steer.y > .55; inp.ducking = inp.steer.y < -.55; inp.lane = Math.abs(inp.steer.x) > .45 ? Math.sign(inp.steer.x) : 0;
   if (inp.jumping) inp.jumpT = t; if (inp.ducking) inp.duckT = t; if (inp.lane) inp.dodgeT = t;
+  wigTrack('hx', pt.x, .06, 1); wigTrack('hy', pt.y, .08, 1);
   handHist.push({ t, x: pt.x, y: pt.y }); while (handHist.length && t - handHist[0].t > 1) handHist.shift();
   let v = 0; for (let i = 1; i < handHist.length; i++) v += Math.hypot(handHist[i].x - handHist[i - 1].x, handHist[i].y - handHist[i - 1].y);
   const span = handHist.length > 1 ? handHist.at(-1).t - handHist[0].t : 1;
@@ -2501,6 +2725,7 @@ addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => {
   if (e.pointerId !== tch.id) return;
   const k = Math.min(innerWidth, innerHeight);
+  wigTrack('tx', e.clientX / k, .06, 1); wigTrack('ty', e.clientY / k, .06, 1);
   tch.tx = THREE.MathUtils.clamp(tch.sx + (e.clientX - tch.x0) / (k * .35), -1, 1);
   tch.ty = THREE.MathUtils.clamp(tch.sy - (e.clientY - tch.y0) / (k * .3), -1, 1);
 });
@@ -2509,7 +2734,7 @@ const tchUp = e => {
   const dy = e.clientY - tch.y0, dx = e.clientX - tch.x0, k = Math.min(innerWidth, innerHeight);
   if (now() - tch.t0 < .35 && Math.abs(dy) > k * .08 && Math.abs(dy) > Math.abs(dx)) { tch.holdT = now(); tch.holdY = -Math.sign(dy); }   // flick up/down
   else if (now() - tch.t0 < .35 && Math.abs(dx) > k * .08) tch.tx = THREE.MathUtils.clamp(tch.sx + Math.sign(dx), -1, 1);   // flick sideways = one lane over
-  else if (now() - tch.t0 < .3 && Math.hypot(dx, dy) < k * .04) { inp.punchT = now(); inp.punchDir = e.clientX < innerWidth / 2 ? -1 : 1; }   // a tap = punch
+  else if (now() - tch.t0 < .3 && Math.hypot(dx, dy) < k * .04) { inp.punchT = now(); inp.punchDir = e.clientX < innerWidth / 2 ? -1 : 1; inp.wig += .5; }   // a tap = punch
   tch.ty = 0;
 };
 addEventListener('pointerup', tchUp); addEventListener('pointercancel', tchUp);
@@ -2552,16 +2777,16 @@ function showBanner() {
   $('banPrev').textContent = lvl > 0 ? prevMsg : '';
   $('banTip').innerHTML = L0.boss === 'prikkie' ? `🫧 prik ${PK_N} bellen &nbsp;·&nbsp; gouden bel = 5 punten &nbsp;·&nbsp; 🌈 regenboogbel = alles knalt &nbsp;·&nbsp; ❤ bel = leven &nbsp;·&nbsp; ⚠ niet de stekels!`
     : L0.tip ? L0.tip : L0.current ? 'De stroming duwt je opzij: stuur er tegenin!' : lvl === 0 ? '<i class="coin"></i> munt = 1 punt &nbsp;·&nbsp; 💎 paarse diamant = 5 punten &nbsp;·&nbsp; ❤ hartje = extra leven &nbsp;·&nbsp; 10 punten = ⭐ zeester' : '';
-  $('banner').hidden = false; bannerT = 3.6; setTheme(L0.th ?? (lvl > 3 ? lvl - 1 : lvl)); sLevel(); bossReset(); pkReset(); knReset();
-  if (L0.boss === 'okto') bossStart(); if (L0.boss === 'prikkie') pkStart(); if (L0.boss === 'knijper') knStart();
+  $('banner').hidden = false; bannerT = 3.6; setTheme(L0.th ?? (lvl > 3 ? lvl - 1 : lvl)); sLevel(); bossReset(); pkReset(); knReset(); snReset();
+  if (L0.boss === 'okto') bossStart(); if (L0.boss === 'prikkie') pkStart(); if (L0.boss === 'knijper') knStart(); if (L0.boss === 'snorrie') snStart();
   document.body.classList.toggle('boss', !!L0.boss); updateScore();
   $('lvlName').textContent = L0.name; $('lvlTheme').textContent = L0.theme;
 }
 function startGame() {
   ['start', 'calib', 'end'].forEach(id => $(id).hidden = true); $('hud').hidden = false;
   document.body.classList.add('playing'); document.body.classList.remove('menu', 'showtools', 'toolsopen', 'infoopen');
-  mode = 'play'; lvl = bossOnly === 'prikkie' ? PK_IDX : bossOnly === 'knijper' ? KN_IDX : bossOnly ? BOSS_IDX : devStart; lvlT = 0; ok = 0; total = 0; nextGap = 26;
-  coins = 0; lvlCoins = 0; lvlStars = []; lives = 3; bossBeaten = false; pkBeaten = false; knBeaten = false; drawHearts(); bossReset(); pkReset(); knReset();
+  mode = 'play'; lvl = bossOnly === 'prikkie' ? PK_IDX : bossOnly === 'knijper' ? KN_IDX : bossOnly === 'snorrie' ? SN_IDX : bossOnly ? BOSS_IDX : devStart; lvlT = 0; ok = 0; total = 0; nextGap = 26;
+  coins = 0; lvlCoins = 0; lvlStars = []; lives = 3; bossBeaten = false; pkBeaten = false; knBeaten = false; snBeaten = false; drawHearts(); bossReset(); pkReset(); knReset(); snReset(); weedEnd(null);
   obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; });
   updateScore(); showBanner();
   if (!bossOnly) spawnTrail(-40);   // something to grab straight away
@@ -2577,21 +2802,21 @@ function finish(over) {
   mode = 'end'; $('hud').hidden = true; $('prompt').classList.remove('on'); $('banner').hidden = true;
   if (over && !LEVELS[lvl].boss) lvlStars.push({ l: LEVELS[lvl].name, n: starCount() });
   const pkPopped = pk.popped, dodged = bs_.dodged;
-  const knHits = kn.hits; bossReset(); pkReset(); knReset(); document.body.classList.remove('boss'); $('cur').hidden = true;
+  const knHits = kn.hits, snHits = sn.hits; bossReset(); pkReset(); knReset(); snReset(); weedEnd(null); document.body.classList.remove('boss'); $('cur').hidden = true;
   const st = lvlStars.reduce((a, b) => a + b.n, 0);
   $('endTitle').textContent = over ? 'Game over!' : 'Goed gezwommen!';
   $('endPts').innerHTML = `<i class="coin"></i> ${coins} ${coins === 1 ? 'punt' : 'punten'}`;
-  $('endScore').innerHTML = `${st} van de ${LEVELS.filter(l => !l.boss).length * 5} zeesterren${bossBeaten ? ' · Okto verslagen! 🐙' : ''}${pkBeaten ? ' · Prikkie verslagen! 🐡' : ''}${knBeaten ? ' · Knijper verslagen! 🦀' : ''}<br>` +
+  $('endScore').innerHTML = `${st} van de ${LEVELS.filter(l => !l.boss).length * 5} zeesterren${bossBeaten ? ' · Okto verslagen! 🐙' : ''}${pkBeaten ? ' · Prikkie verslagen! 🐡' : ''}${knBeaten ? ' · Knijper verslagen! 🦀' : ''}${snBeaten ? ' · Snorrie verslagen! 🦭' : ''}<br>` +
     lvlStars.map(o => `${o.l}: ${'★'.repeat(o.n)}${'☆'.repeat(5 - o.n)}`).join(' &nbsp; ');
   const nx = CHARS.find(c => !unlocked(c));
   $('endTotal').innerHTML = (newUnlocks.length ? `🎉 Nieuw vrijgespeeld: <b>${newUnlocks.join(' en ')}</b>! Kies hem op het startscherm.<br>` : '') +
     `Totaal: <b>${totalPts}</b> punten` + (nx ? ` · nog ${nx.cost - totalPts} tot de ${nx.name}` : '');
   newUnlocks = []; drawChars();
   if (bossOnly) {
-    const won = bossOnly === 'okto' ? bossBeaten : bossOnly === 'prikkie' ? pkBeaten : bossOnly === 'knijper' ? knBeaten : bossBeaten && pkBeaten;
-    $('endTitle').textContent = won ? (bossOnly === 'okto' ? 'Okto verslagen! 🐙' : bossOnly === 'prikkie' ? 'Prikkie verslagen! 🐡' : bossOnly === 'knijper' ? 'Knijper verslagen! 🦀' : 'Allebei verslagen! 🐙🐡') : 'Game over!';
+    const won = bossOnly === 'okto' ? bossBeaten : bossOnly === 'prikkie' ? pkBeaten : bossOnly === 'knijper' ? knBeaten : bossOnly === 'snorrie' ? snBeaten : bossBeaten && pkBeaten;
+    $('endTitle').textContent = won ? (bossOnly === 'okto' ? 'Okto verslagen! 🐙' : bossOnly === 'prikkie' ? 'Prikkie verslagen! 🐡' : bossOnly === 'knijper' ? 'Knijper verslagen! 🦀' : bossOnly === 'snorrie' ? 'Snorrie verslagen! 🦭' : 'Allebei verslagen! 🐙🐡') : 'Game over!';
     const okLine = `Okto: ${bossBeaten ? BOSS_N : dodged} van de ${BOSS_N} aanvallen ontweken`, pkLine = `Prikkie: ${pkBeaten ? PK_N : pkPopped} van de ${PK_N} bellen geprikt`;
-    $('endScore').innerHTML = bossOnly === 'knijper' ? `Knijper: ${knBeaten ? KN_N : knHits} van de ${KN_N} keer geraakt` : bossOnly === 'okto' ? okLine : bossOnly === 'prikkie' ? pkLine : okLine + '<br>' + (bossBeaten ? pkLine : '');
+    $('endScore').innerHTML = bossOnly === 'snorrie' ? `Snorrie: ${snBeaten ? SN_N : snHits} van de ${SN_N} keer geraakt` : bossOnly === 'knijper' ? `Knijper: ${knBeaten ? KN_N : knHits} van de ${KN_N} keer geraakt` : bossOnly === 'okto' ? okLine : bossOnly === 'prikkie' ? pkLine : okLine + '<br>' + (bossBeaten ? pkLine : '');
   }
   $('end').hidden = false;
   over ? [392, 330, 262, 196].forEach((f, i) => setTimeout(() => beep([f], .22, 'triangle', .18), i * 220)) : beep([523, 659, 784, 1046, 1318], .12, 'triangle', .2);
@@ -2617,13 +2842,14 @@ function updCrab(o, t, dt, speed, playing) {
 }
 function sharkMiss(o) { return Math.abs(pl.x - o.g.position.x) > 1.9 || Math.abs(pl.y + SH_DY - o.g.position.y) > 1.05; }
 /* ================= coins, stars, lives ================= */
-let coins = 0, lvlCoins = 0, lvlStars = [], lives = 3, livesOn = true, bossBeaten = false, pkBeaten = false, knBeaten = false, prevMsg = '';
+let coins = 0, lvlCoins = 0, lvlStars = [], lives = 3, livesOn = true, bossBeaten = false, pkBeaten = false, knBeaten = false, snBeaten = false, prevMsg = '';
 try { livesOn = localStorage.getItem('aqua-lives') !== 'off'; } catch (e) {}
 const PER_STAR = 10, NSTAR = 5;
 const starCount = () => Math.min(NSTAR, Math.floor(lvlCoins / PER_STAR));
 $('stars').innerHTML = Array.from({ length: NSTAR }, () => '<div class="st"><b></b></div>').join('');
 function updateScore() {
   if (LEVELS[lvl] && LEVELS[lvl].boss === 'okto' && mode === 'play') { $('scoreTxt').textContent = `Ontweken ${bs_.dodged} / ${BOSS_N}`; return; }
+  if (LEVELS[lvl] && LEVELS[lvl].boss === 'snorrie' && mode === 'play') { $('scoreTxt').textContent = `🦭 Raak ${sn.hits} / ${SN_N}`; return; }
   if (LEVELS[lvl] && LEVELS[lvl].boss === 'knijper' && mode === 'play') { $('scoreTxt').textContent = `🦀 Raak ${kn.hits} / ${KN_N}`; return; }
   if (LEVELS[lvl] && LEVELS[lvl].boss === 'prikkie' && mode === 'play') { $('scoreTxt').textContent = `🫧 ${pk.popped} / ${PK_N}`; $('pkFill').style.width = ((1 - pk.popped / PK_N) * 100) + '%'; return; }
   $('scoreTxt').textContent = `${lvlCoins} / ${PER_STAR * NSTAR}`;
@@ -2649,7 +2875,7 @@ function loseLife() {
 function drawLivesBtn() { $('livesBtn').textContent = livesOn ? 'Levens: aan ❤❤❤' : 'Levens: uit (oneindig)'; }
 drawLivesBtn();
 let bossOnly = false, devStart = 0;   // developer links: bossOnly = 'okto' or 'prikkie'; devStart = the level to start at (volcano)
-const BOSS_IDX = LEVELS.findIndex(l => l.boss === 'okto'), PK_IDX = LEVELS.findIndex(l => l.boss === 'prikkie'), VOLC_IDX = LEVELS.findIndex(l => l.volcano), KN_IDX = LEVELS.findIndex(l => l.boss === 'knijper');
+const BOSS_IDX = LEVELS.findIndex(l => l.boss === 'okto'), PK_IDX = LEVELS.findIndex(l => l.boss === 'prikkie'), VOLC_IDX = LEVELS.findIndex(l => l.volcano), KN_IDX = LEVELS.findIndex(l => l.boss === 'knijper'), SN_IDX = LEVELS.findIndex(l => l.boss === 'snorrie'), SEAL_IDX = LEVELS.findIndex(l => l.seal);
 $('livesBtn').onclick = () => { livesOn = !livesOn; try { localStorage.setItem('aqua-lives', livesOn ? 'on' : 'off'); } catch (e) {} drawLivesBtn(); audio(); sBlub(); };
 
 // 3D pickups: gold coins (1), purple gems (5), hearts (+1 life)
@@ -2729,7 +2955,8 @@ function update(dt, t) {
 
   const playing = mode === 'play';
   const L0 = LEVELS[lvl] || LEVELS[0];
-  const speed = playing ? SPD * L0.speed * (.45 + .75 * inp.energy) : 3.5;
+  const speed = playing ? (weedHold ? 0 : SPD * L0.speed * (.45 + .75 * inp.energy)) : 3.5;
+  if (weedHold && !playing) weedEnd(null);
   scroll += speed * dt; U.uScroll.value = scroll;
   pl.phase += dt * (3 + 9 * (playing ? inp.energy : .2));
 
@@ -2760,10 +2987,11 @@ function update(dt, t) {
       if (playing && !o.done && z > -40 && t > (o.hissT || 0)) { const k = THREE.MathUtils.smoothstep(z, -40, -2); o.hissT = t + .15 - k * .06; sJet(k); } }
     if (o.type === 'crab') updCrab(o, t, dt, speed, playing);
     if (o.type === 'moray') updMoray(o, t, dt, playing);
+    if (o.type === 'weed') { updWeed(o, t, dt); if (playing && !o.done && !weedHold && o.g.position.z >= -1.2) weedStart(o, t, L0); }
     if (o.type === 'down' && playing && !o.done) { const z = o.g.position.z; if (z > -40 && t > (o.hissT || 0)) { const k = THREE.MathUtils.smoothstep(z, -40, -2); o.hissT = t + .14 - k * .06; sJelly(k); } }
     if (o.type === 'down') o.g.children.forEach(j => { const s = 1 + Math.sin(t * 3 + j.userData.ph) * .08; j.scale.set(s, 1 / s, s); j.position.y += Math.sin(t * 1.5 + j.userData.ph) * .004; });
     if (!o.done && o.g.position.z > (o.type === 'shark' ? -60 : -46) && !next) next = o;
-    if (!o.done && o.g.position.z >= 0) {
+    if (!o.done && o.type !== 'weed' && o.g.position.z >= 0) {
       o.done = true; total++;
       const pass = inp.steer
         ? (o.type === 'crab' ? false : o.type === 'jet' || o.type === 'moray' ? pl.x * o.side < -1.2 : o.type === 'up' ? pl.y > 2.9 : o.type === 'down' ? pl.y < 1.05 : o.type === 'shark' ? sharkMiss(o) : o.type === 'mast' ? Math.abs(mastDist(o)) > .8 : Math.abs(pl.x) > 1.5)
@@ -2773,6 +3001,7 @@ function update(dt, t) {
       else { (o.type === 'down' ? sZap : o.type === 'shark' || o.type === 'moray' ? sChomp : o.type === 'jet' ? sBurn : o.type === 'crab' ? sPinch : sBump)(); stumble = .7; fxText(o.type === 'shark' || o.type === 'moray' ? 'Hap!' : o.type === 'mast' ? 'Bonk!' : o.type === 'jet' ? 'Heet!' : o.type === 'crab' ? 'Knijp!' : 'Oeps!', '#ff6b7a'); flash('rgba(255,80,110,.45)'); loseLife(); }
     }
   }
+  if (weedHold) weedTick(t, dt);
   updateItems(dt, speed, t, playing);
   obs = obs.filter(o => { if (o.g.position.z > 22) { o.g.visible = false; return false; } return true; });
   const pr = $('prompt');
@@ -2780,17 +3009,18 @@ function update(dt, t) {
   else if (playing && next && bannerT <= 0) { const [a, b, c] = PROMPTS[camMode][next.type]; if (pr.dataset.k !== next.type + next.g.id) { pr.dataset.k = next.type + next.g.id; sAlert(next.type); pr.innerHTML = `${next.type === 'jet' || next.type === 'moray' ? (next.side > 0 ? '⬅ ' + a : a + ' ➡') : next.type === 'crab' ? '🦀 ' + a + ' 👊' : next.type === 'shark' ? (next.side < 0 ? '⬅ ' + a : a + ' ➡') : next.type === 'mast' ? a + (next.side > 0 ? ' ↗ ↙' : ' ↖ ↘') : a}<small>${b}</small>`; pr.style.color = c; } pr.classList.add('on'); }
   else pr.classList.remove('on');
 
-  if (playing && (L0.boss ? (L0.boss === 'okto' ? bs_.state : L0.boss === 'knijper' ? kn.state : pk.state) === 'gone' : lvlT > L0.dur + 3.6 && obs.length === 0 && !items.some(i => i.on))) {
-    if (L0.boss === 'okto') { bossBeaten = true; prevMsg = 'Okto is verslagen! 🐙'; } else if (L0.boss === 'knijper') { knBeaten = true; prevMsg = 'Knijper is verslagen! 🦀'; } else if (L0.boss) { pkBeaten = true; prevMsg = 'Prikkie is verslagen! 🐡'; } else { const n = starCount(); lvlStars.push({ l: L0.name, n }); prevMsg = `${L0.name}: ${'★'.repeat(n)}${'☆'.repeat(5 - n)}`; }
+  if (playing && (L0.boss ? (L0.boss === 'okto' ? bs_.state : L0.boss === 'knijper' ? kn.state : L0.boss === 'snorrie' ? sn.state : pk.state) === 'gone' : lvlT > L0.dur + 3.6 && obs.length === 0 && !items.some(i => i.on))) {
+    if (L0.boss === 'okto') { bossBeaten = true; prevMsg = 'Okto is verslagen! 🐙'; } else if (L0.boss === 'knijper') { knBeaten = true; prevMsg = 'Knijper is verslagen! 🦀'; } else if (L0.boss === 'snorrie') { snBeaten = true; prevMsg = 'Snorrie is verslagen! 🦭'; } else if (L0.boss) { pkBeaten = true; prevMsg = 'Prikkie is verslagen! 🐡'; } else { const n = starCount(); lvlStars.push({ l: L0.name, n }); prevMsg = `${L0.name}: ${'★'.repeat(n)}${'☆'.repeat(5 - n)}`; }
     lvl++; lvlT = 0; lvlCoins = 0; if (bossOnly === 'both' && L0.boss === 'okto') lvl = PK_IDX;
     updateScore(); if (lvl >= LEVELS.length || (bossOnly && L0.boss && !(bossOnly === 'both' && L0.boss === 'okto'))) finish(); else { nextGap = 22; showBanner(); } }
-  updateBoss(dt, t, playing); updatePk(dt, t, playing); updateKn(dt, t, playing); updateWorldFx(dt, t, speed, L0, playing);
+  updateBoss(dt, t, playing); updatePk(dt, t, playing); updateKn(dt, t, playing); updateSn(dt, t, playing); updateWorldFx(dt, t, speed, L0, playing); updateSealWorld(dt, t, speed, L0);
 
   // player motion
   let ty = 1.6, tx = playing ? inp.lane * LX : 0;
   const steering = playing && inp.steer;
   if (steering) { tx = inp.steer.x * LX * 1.1; ty = 1.6 + inp.steer.y * (inp.steer.y > 0 ? 2.3 : 1.15); }
-  if (playing && L0.current) tx = THREE.MathUtils.clamp(tx + cur.v * 1.3, -LX * 1.15, LX * 1.15);
+  if (weedHold) { tx = pl.x; ty = pl.y; }
+  else if (playing && L0.current) tx = THREE.MathUtils.clamp(tx + cur.v * 1.3, -LX * 1.15, LX * 1.15);
   else if (playing && t - inp.jumpT < .9) ty = 3.8; else if (playing && (inp.ducking || t - inp.duckT < .6)) ty = .55;
   // whoosh when the turtle swims to a new spot (up, down or sideways)
   const zone = (tx < -1.3 ? -1 : tx > 1.3 ? 1 : 0) + ',' + (ty > 2.6 ? 1 : ty < 1.05 ? -1 : 0);
@@ -2798,7 +3028,7 @@ function update(dt, t) {
   const fk = Math.min(1, dt * (steering ? (camMode === 'far' ? 15 : 11) : 6)), ny = pl.y + (ty - pl.y) * fk, nx = pl.x + (tx - pl.x) * fk;
   pl.vy = (ny - pl.y) / Math.max(dt, 1e-3); pl.vx = (nx - pl.x) / Math.max(dt, 1e-3); pl.y = ny; pl.x = nx;
   if (stumble > 0) stumble -= dt;
-  player.position.set(pl.x + (stumble > 0 ? Math.sin(stumble * 40) * .15 : 0), pl.y + Math.sin(t * 2) * .06, 0);
+  player.position.set(pl.x + (stumble > 0 ? Math.sin(stumble * 40) * .15 : 0) + (weedHold ? Math.sin(t * 38) * Math.min(.12, .03 + wigRate * .02) : 0), pl.y + Math.sin(t * 2) * .06, 0);
   player.rotation.set(-THREE.MathUtils.clamp(pl.vy * .09, -.5, .5) + (stumble > 0 ? Math.sin(stumble * 25) * .2 : 0), 0, -THREE.MathUtils.clamp(pl.vx * .08, -.5, .5));
   player.children[0] && player.children[0].userData.anim(pl, t);
 
@@ -2873,13 +3103,15 @@ $('boss1').onclick = e => { e.preventDefault(); go('okto'); };
 $('boss2').onclick = e => { e.preventDefault(); go('prikkie'); };
 $('boss3').onclick = e => { e.preventDefault(); go('knijper'); };
 $('volc').onclick = e => { e.preventDefault(); go(false, VOLC_IDX); };
+$('sealLv').onclick = e => { e.preventDefault(); go(false, SEAL_IDX); };
+$('boss4').onclick = e => { e.preventDefault(); go('snorrie'); };
 const MODE_TXT = { far: ['Modus: Ver weg 🧍', 'Ver weg · stuur met je hele lichaam'], near: ['Modus: Dichtbij ✋', 'Dichtbij · stuur met één hand'], touch: ['Modus: Swipen 👆', 'Swipen · veeg over het scherm, zonder camera'] };
 function drawModeBtn() { $('modeBtn').textContent = MODE_TXT[camMode][0]; $('goSub').textContent = MODE_TXT[camMode][1]; }
 $('modeBtn').onclick = () => { setCamMode({ far: 'near', near: 'touch', touch: 'far' }[camMode]); drawModeBtn(); audio(); sBlub(); };
 drawModeBtn();
 function goHome() {
   mode = 'start'; ['end', 'calib', 'banner'].forEach(id => $(id).hidden = true); $('hud').hidden = true; $('prompt').classList.remove('on');
-  obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; }); bossReset(); pkReset(); knReset(); $('cur').hidden = true;
+  obs.forEach(o => o.g.visible = false); obs = []; items.forEach(i => { i.on = false; i.m.visible = false; }); bossReset(); pkReset(); knReset(); snReset(); weedEnd(null); $('cur').hidden = true;
   document.body.classList.remove('playing', 'showtools', 'boss', 'toolsopen', 'infoopen'); document.body.classList.add('menu');
   drawChars(); $('start').hidden = false;
 }
@@ -2892,7 +3124,7 @@ setMute(muted);
 $('again').onclick = restart;
 
 $('status').textContent = camMode === 'touch' ? 'Klaar! Druk op Start.' : 'Camera en bewegingsherkenning laden…';
-window.duik = { pose: () => ({ how: poseHow, sil: silLast, fps: detFps, poseT }), kn: () => kn, spawn, inp, setCamMode, setHandLm: v => { handLm = v; }, setPoseLm: v => { landmarker = v; }, items: () => items.filter(i => i.on && !i.got).map(i => [i.kind, i.m.position.x, i.y, i.m.position.z]), attack: k => attack(k), bossHold: () => { bs_.next = 1e9; }, goLevel: n => { lvl = n; lvlT = 0; obs.forEach(o => o.g.visible = false); obs = []; showBanner(); }, pk: () => ({ state: pk.state, popped: pk.popped, act: pk.pool.filter(e => e.on && !e.hit).map(e => [e.kind, +e.m.position.x.toFixed(2), +e.m.position.y.toFixed(2), +e.m.position.z.toFixed(1)]) }), pkPop: n => { pk.popped = n; updateScore(); }, cur: () => cur.v, boss: () => ({ state: bs_.state, dodged: bs_.dodged, aims: bs_.volleys.filter(v => !v.done).flatMap(v => v.parts.map(p => [p.x, p.y])) }), state: () => ({ mode, lvl, coins, lvlCoins, lives, livesOn, items: items.filter(i => i.on).length, pl: [pl.x, pl.y] }), obsInfo: () => obs.map(o => [o.type, o.g.visible, o.g.position.toArray().map(v => +v.toFixed(1)), o.g.children.length]) };
+window.duik = { sn: () => sn, weed: () => weedHold, wig: n => { inp.wig += n; }, pose: () => ({ how: poseHow, sil: silLast, fps: detFps, poseT }), kn: () => kn, spawn, inp, setCamMode, setHandLm: v => { handLm = v; }, setPoseLm: v => { landmarker = v; }, items: () => items.filter(i => i.on && !i.got).map(i => [i.kind, i.m.position.x, i.y, i.m.position.z]), attack: k => attack(k), bossHold: () => { bs_.next = 1e9; }, goLevel: n => { lvl = n; lvlT = 0; obs.forEach(o => o.g.visible = false); obs = []; showBanner(); }, pk: () => ({ state: pk.state, popped: pk.popped, act: pk.pool.filter(e => e.on && !e.hit).map(e => [e.kind, +e.m.position.x.toFixed(2), +e.m.position.y.toFixed(2), +e.m.position.z.toFixed(1)]) }), pkPop: n => { pk.popped = n; updateScore(); }, cur: () => cur.v, boss: () => ({ state: bs_.state, dodged: bs_.dodged, aims: bs_.volleys.filter(v => !v.done).flatMap(v => v.parts.map(p => [p.x, p.y])) }), state: () => ({ mode, lvl, coins, lvlCoins, lives, livesOn, items: items.filter(i => i.on).length, pl: [pl.x, pl.y] }), obsInfo: () => obs.map(o => [o.type, o.g.visible, o.g.position.toArray().map(v => +v.toFixed(1)), o.g.children.length]) };
 document.body.classList.toggle('touch', camMode === 'touch');
 if (camMode !== 'touch') initPose();
 requestAnimationFrame(loop);
