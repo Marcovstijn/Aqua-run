@@ -162,7 +162,7 @@ body.pk #score .coin{display:none}
   <p id="total" class="txt"></p>
   <div id="chars"></div>
   <div id="devLinks"><span>🛠 Developer:</span> <a href="#" id="boss1">▶ Eindbaas 1: Okto</a> <a href="#" id="boss2">▶ Eindbaas 2: Prikkie</a> <a href="#" id="boss3">▶ Eindbaas 3: Knijper</a> <a href="#" id="volc">▶ Vulkaan (level 7)</a></div>
-  <p class="ver">Versie 31</p>
+  <p class="ver">Versie 32</p>
 </div>
 <div id="calib" class="overlay" hidden>
   <h2 id="calTitle" class="txt">Ga klaarstaan</h2>
@@ -2151,6 +2151,7 @@ async function nextCamera() {
     const lab = `Camera ${n + 1} van ${devs.length}` + (devs[n].label ? `: ${devs[n].label}` : '');
     camMsg(lab); setTimeout(() => { if ($('camMsg').textContent === lab) camMsg(''); }, 2500);
     base.ok = false;   // other camera = other picture: measure the middle again
+    silReset();
     if (mode === 'play' && camMode === 'far') beginCalib();
   } catch (e) { camMsg('Wisselen lukt niet. Tik hier om opnieuw te starten.'); }
   finally { camBusy = false; }
@@ -2168,6 +2169,31 @@ document.addEventListener('visibilitychange', () => {
   const tr = video.srcObject && video.srcObject.getVideoTracks()[0];
   if (document.visibilityState === 'visible' && tr && tr.readyState === 'ended') startCamera().catch(() => {});
 });
+const MPB = window.__mpBase || 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision';
+let poseHow = '';   // where the body model runs: 'W-GPU' / 'W-CPU' (own thread) or 'GPU' / 'CPU' (main thread)
+/* The body model in a Web Worker. It looks like a normal landmarker to the rest of the game: detectForVideo() hands the newest
+   camera picture to the worker when it is free and returns the newest answer at once (fresh = not seen before).
+   The game never waits, so it keeps drawing at full speed even when the model is slow. */
+function workerPose(mpBase, model) {
+  return new Promise(done => {
+    let w; try { w = new Worker('pose-worker.js'); } catch (e) { return done(null); }
+    const P = { worker: true, busy: false, id: 0, last: null, used: -1, sent: {} };
+    const fail = () => { try { w.terminate(); } catch (e) {} done(null); };
+    const to = setTimeout(fail, 45000);
+    w.onerror = () => { clearTimeout(to); fail(); };
+    w.onmessage = e => { const m = e.data;
+      if (m.type === 'ready') { clearTimeout(to); poseHow = 'W-' + m.dl; done(P); }
+      else if (m.type === 'error') { console.error('pose worker:', m.msg); if (!poseHow) { clearTimeout(to); fail(); } }
+      else if (m.type === 'pose') { const s = P.sent[m.id] || {}; delete P.sent[m.id]; P.last = { id: m.id, lm: m.lm, t: s.t, sil: s.sil }; P.busy = false; } };
+    P.detectForVideo = (vid, ts, sil) => {
+      if (!P.busy && vid.readyState >= 2) { P.busy = true; const id = ++P.id; P.sent[id] = { t: now(), sil };
+        createImageBitmap(vid).then(bmp => w.postMessage({ type: 'frame', bmp, ts: performance.now(), id }, [bmp])).catch(() => { P.busy = false; }); }
+      const r = P.last, fresh = !!r && r.id !== P.used; if (r) P.used = r.id;
+      return { landmarks: r && r.lm ? [r.lm] : [], fresh, t: r && r.t, sil: r && r.sil };
+    };
+    w.postMessage({ type: 'init', bundle: mpBase + '/vision_bundle.cjs', wasm: mpBase + '/wasm', model });
+  });
+}
 let poseStarted = false;
 async function initPose() {
   poseStarted = true;
@@ -2176,10 +2202,14 @@ async function initPose() {
   } catch (e) { $('status').textContent = 'Geen camera of geen toestemming. Testen met het toetsenbord kan wel.'; camMsg('Geen camera. Geef Chrome toestemming voor de camera en herlaad de pagina.'); return; }
   try {
     const V = '0.10.14';
-    const { PoseLandmarker, HandLandmarker, FilesetResolver } = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${V}/vision_bundle.mjs`);
-    const fs = await FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${V}/wasm`);
-    const opts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
-    try { landmarker = await PoseLandmarker.createFromOptions(fs, opts('GPU')); } catch (e) { landmarker = await PoseLandmarker.createFromOptions(fs, opts('CPU')); }
+    const { PoseLandmarker, HandLandmarker, FilesetResolver } = await import(`${MPB}@${V}/vision_bundle.mjs`);
+    const fs = await FilesetResolver.forVisionTasks(`${MPB}@${V}/wasm`);
+    const POSE_MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+    landmarker = await workerPose(`${MPB}@${V}`, POSE_MODEL);   // best: the body model in its own thread, so the game never waits for it
+    if (!landmarker) {   // fallback: on the main thread, like before
+      const opts = d => ({ baseOptions: { modelAssetPath: POSE_MODEL, delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
+      try { landmarker = await PoseLandmarker.createFromOptions(fs, opts('GPU')); poseHow = 'GPU'; } catch (e) { landmarker = await PoseLandmarker.createFromOptions(fs, opts('CPU')); poseHow = 'CPU'; }
+    }
     const hopts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: d }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .35, minHandPresenceConfidence: .35, minTrackingConfidence: .35 });
     const order = mobile ? ['CPU', 'GPU'] : ['GPU', 'CPU'];
     for (const d of order) { if (handLm) break; try { handLm = await HandLandmarker.createFromOptions(fs, hopts(d)); } catch (e) { console.error(e); } }
@@ -2195,11 +2225,84 @@ function follow(tx, ty, d) {
   const jump = Math.hypot(tx - inp.steer.x, ty - inp.steer.y), tau = jump > .35 ? .02 : jump > .15 ? .05 : .1, k = 1 - Math.exp(-d / tau);
   inp.steer.x += (tx - inp.steer.x) * k; inp.steer.y += (ty - inp.steer.y) * k;
 }
-function fpsTag() { return detFps ? ' · ' + Math.round(detFps) + ' fps' : ''; }
+function fpsTag() { return (detFps ? ' · ' + Math.round(detFps) + ' fps' : '') + (camMode === 'far' && poseHow ? ' · ' + poseHow : '') + (camMode === 'far' && silLast && silLast.ok ? ' · silhouet' : ''); }
+/* One Euro filter: smooths away jitter when you stand still, but lets fast moves through almost without delay
+   (the faster the signal changes, the less it smooths) */
+function oneEuro(minCut, beta, dCut = 1) {
+  let x = null, dx = 0; const a = (cut, dt) => { const r = TAU * cut * dt; return r / (r + 1); };
+  return { reset() { x = null; dx = 0; }, f(v, dt) { if (x === null) { x = v; return v; }
+    dx += ((v - x) / dt - dx) * a(dCut, dt); x += (v - x) * a(minCut + beta * Math.abs(dx), dt); return x; } };
+}
+const feX = oneEuro(1, 1.5), feY = oneEuro(1.4, 2.2);
+/* SILHOUETTE: the camera stands still, so the room behind you hardly changes. A tiny 96x72 copy of every camera picture is
+   compared with a learned picture of the empty room: what differs is you. This is cheap and runs on EVERY camera frame,
+   so between two (slower) body-model answers we still see at once how far you moved sideways and how high your top is.
+   The body model stays the boss: the silhouette only adds the movement since the body model's last picture.
+   The room is only learned where the body model says you are NOT, so you never become part of the background. */
+const SIL_W = 96, SIL_H = 72, SIL_N = SIL_W * SIL_H, silCv = document.createElement('canvas'); silCv.width = SIL_W; silCv.height = SIL_H;
+const silCx = silCv.getContext('2d', { willReadFrequently: true });
+const silBg = new Float32Array(SIL_N * 3), silSeen = new Uint8Array(SIL_N), silFg = new Uint8Array(SIL_N), silFlick = new Float32Array(SIL_N);   // flick: how often this spot changes by itself (twinkling lights, a TV, trees outside)
+let silBox = null, silLast = null, silBadT = 0, silPrevX = null;
+function silReset() { silSeen.fill(0); silFlick.fill(0); silLast = null; silBox = null; }
+function silUpdate() {
+  silCx.drawImage(video, 0, 0, SIL_W, SIL_H);
+  const px = silCx.getImageData(0, 0, SIL_W, SIL_H).data, b = silBox;
+  if (!b) return { ok: false, why: 'geen lichaam' };
+  // the body box comes from an older picture: slide it along with how far the silhouette moved since then
+  const sh = b.ref !== undefined && silPrevX !== null ? THREE.MathUtils.clamp(silPrevX - b.ref, -.3, .3) : 0;
+  const out = (i, m) => { const x = (i % SIL_W + .5) / SIL_W - sh, y = ((i / SIL_W | 0) + .5) / SIL_H; return x < b.x0 - m || x > b.x1 + m || y < b.y0 - m || y > b.y1 + m; };
+  // the camera may change its brightness by itself: compare overall brightness of the room part and correct for it
+  let sb = 0, sp = 0, n = 0;
+  for (let i = 0; i < SIL_N; i++) if (silSeen[i] && out(i, .08)) { const k = i * 3, q = i * 4; sb += silBg[k] + silBg[k + 1] + silBg[k + 2]; sp += px[q] + px[q + 1] + px[q + 2]; n++; }
+  const gain = n > 150 && sp > 0 ? THREE.MathUtils.clamp(sb / sp, .6, 1.6) : 1;
+  const diff = i => { const k = i * 3, q = i * 4; return Math.abs(px[q] * gain - silBg[k]) + Math.abs(px[q + 1] * gain - silBg[k + 1]) + Math.abs(px[q + 2] * gain - silBg[k + 2]); };
+  let noise = 0; for (let i = 0; i < SIL_N; i++) if (silSeen[i] && out(i, .08)) noise += diff(i);
+  noise = n ? noise / n : 99; const thr = Math.max(36, noise * 3.2);
+  let stray = 0, n2 = 0;
+  for (let i = 0; i < SIL_N; i++) { const f = silSeen[i] && diff(i) > thr ? 1 : 0; silFg[i] = f && silFlick[i] < .12 ? 1 : 0; if (silSeen[i] && out(i, .15)) { n2++; stray += silFg[i]; silFlick[i] += (f - silFlick[i]) * .015; } }
+  const bad = n2 > 150 && stray / n2 > .1;   // lots of 'person' outside the body: the light changed or the phone moved
+  if (bad) silBadT = now();
+  // learn the room outside the body (fast after a light change, otherwise slowly; very slowly where something changed)
+  for (let i = 0; i < SIL_N; i++) { if (!out(i, .1)) continue; const k = i * 3, q = i * 4;
+    const r = !silSeen[i] ? 1 : bad ? .25 : silFg[i] ? .004 : .05; silSeen[i] = 1;
+    silBg[k] += (px[q] - silBg[k]) * r; silBg[k + 1] += (px[q + 1] - silBg[k + 1]) * r; silBg[k + 2] += (px[q + 2] - silBg[k + 2]) * r; }
+  if (bad || now() - silBadT < .6 || n < 150) return { ok: false, why: bad ? 'licht/camera bewogen' : n < 150 ? 'kamer nog onbekend' : 'herstel' };
+  // measure inside a window around the body: the middle of the lower body (sideways) and the highest point (head or hands)
+  const bw = b.x1 - b.x0, wx0 = Math.max(0, (b.x0 + sh - bw * .8) * SIL_W | 0), wx1 = Math.min(SIL_W - 1, (b.x1 + sh + bw * .8) * SIL_W | 0);
+  const ry0 = Math.max(0, (b.y0 - .15) * SIL_H | 0), ry1 = Math.min(SIL_H - 1, (b.y1 + .04) * SIL_H | 0), rl = Math.max(0, b.yl * SIL_H | 0);
+  let seen = 0, tot = 0, cx = 0, cn = 0, top = -1; const rows = new Uint8Array(SIL_H);
+  for (let y = ry0; y <= ry1; y++) for (let x = wx0; x <= wx1; x++) { const i = y * SIL_W + x; tot++; seen += silSeen[i]; if (silFg[i]) { rows[y]++; if (y >= rl) { cx += x; cn++; } } }
+  // the highest point that is still attached to the body: climb up from the shoulders (lights or things above you do not count)
+  for (let y = Math.min(ry1, b.ys * SIL_H | 0), gap = 0; y >= ry0; y--) { if (rows[y] >= 2) { top = y; gap = 0; } else if (++gap > 1) break; }
+  if (seen < tot * .7 || cn < 8 || top < 0) { silPrevX = null; return { ok: false, why: seen < tot * .7 ? 'achter je nog onbekend' : 'geen silhouet' }; }
+  const rx = (cx / cn + .5) / SIL_W; if (b.ref === undefined) b.ref = rx; silPrevX = rx;
+  return { ok: true, x: 1 - rx, top: (top + .5) / SIL_H };
+}
+let poseT = null, rpT = 0;   // poseT: where the body model last put you (tx, ty) + the silhouette of that same camera picture
 function readPose() {
-  if (!landmarker || video.readyState < 2 || video.currentTime === lastVT) return;
-  lastVT = video.currentTime;
-  const res = landmarker.detectForVideo(video, performance.now());
+  if (!landmarker || video.readyState < 2) return;
+  const tNow = now(), dt = THREE.MathUtils.clamp(tNow - rpT, .005, .1); rpT = tNow;
+  const newFrame = video.currentTime !== lastVT;
+  if (newFrame) { lastVT = video.currentTime; try { silLast = silUpdate(); } catch (e) { silLast = { ok: false }; } }
+  let res = null;
+  if (landmarker.worker) res = landmarker.detectForVideo(video, performance.now(), silLast);
+  else if (newFrame) { res = landmarker.detectForVideo(video, performance.now()); res.fresh = true; res.sil = silLast; }
+  if (res && res.fresh) readPoseResult(res);
+  if (!base.ok || !poseT) return;
+  // body model + the silhouette movement since its picture = where you are NOW
+  let tx = poseT.x, ty = poseT.y; const s0 = poseT.sil, s1 = silLast;
+  if (s0 && s0.ok && s1 && s1.ok && tNow - poseT.t < 1.2) {
+    tx += THREE.MathUtils.clamp((s1.x - s0.x) / (base.sw * 1.6), -1.2, 1.2);
+    const up = (s0.top - s1.top) / base.h; ty += THREE.MathUtils.clamp(up > 0 ? up / .3 : up / .2, -.9, .9);
+  }
+  tx = THREE.MathUtils.clamp(tx, -1, 1); ty = THREE.MathUtils.clamp(ty, -1, 1);
+  if (!inp.steer) inp.steer = { x: tx, y: ty };
+  inp.steer.x = feX.f(tx, dt); inp.steer.y = feY.f(ty, dt);
+  const t = tNow;
+  inp.jumping = inp.steer.y > .55; inp.ducking = inp.steer.y < -.55; inp.lane = Math.abs(inp.steer.x) > .45 ? Math.sign(inp.steer.x) : 0;
+  if (inp.jumping) inp.jumpT = t; if (inp.ducking) inp.duckT = t; if (inp.lane) inp.dodgeT = t;
+}
+function readPoseResult(res) {
   sk.width = sk.clientWidth; sk.height = sk.clientHeight; sx.clearRect(0, 0, sk.width, sk.height);
   const d = detTick(now());
   const lm = res.landmarks && res.landmarks[0]; inp.present = !!lm;
@@ -2207,11 +2310,15 @@ function readPose() {
   if (!lm) return;
   sx.strokeStyle = '#ffd45c'; sx.lineWidth = 3; sx.lineCap = 'round';
   for (const [a, b] of BONES) { sx.beginPath(); sx.moveTo((1 - lm[a].x) * sk.width, lm[a].y * sk.height); sx.lineTo((1 - lm[b].x) * sk.width, lm[b].y * sk.height); sx.stroke(); }
+  if (silLast && silLast.ok) { sx.fillStyle = '#7ff3ff'; sx.beginPath(); sx.arc(silLast.x * sk.width, silLast.top * sk.height, 5, 0, TAU); sx.fill(); }
   const t = now(), mid = (a, b, k) => (lm[a][k] + lm[b][k]) / 2;
   const hipY = mid(L.lHip, L.rHip, 'y'), shY = mid(L.lSh, L.rSh, 'y'), hipX = 1 - mid(L.lHip, L.rHip, 'x');
   const ankY = Math.max(lm[L.lAn].y, lm[L.rAn].y), sw = Math.abs(lm[L.lSh].x - lm[L.rSh].x);
   const feet = lm[L.lAn].visibility > .5 && lm[L.rAn].visibility > .5;
-  if (lm[L.lWr].y < lm[L.nose].y && lm[L.rWr].y < lm[L.nose].y) inp.handsUpT += 1 / 30; else inp.handsUpT = 0;
+  // the box around the body, for the silhouette (only learn the room outside it)
+  { let x0 = 1, x1 = 0, y0 = 1, y1 = 0; for (const p of lm) if (p.visibility > .3) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    const bh = y1 - y0; silBox = x1 > x0 ? { x0: x0 - .04, x1: x1 + .04, y0: y0 - Math.max(.04, bh * .12), y1: Math.min(1, y1 + .03), yl: hipY - .03, ys: shY } : null; }
+  if (lm[L.lWr].y < lm[L.nose].y && lm[L.rWr].y < lm[L.nose].y) inp.handsUpT += d; else inp.handsUpT = 0;
   if (!base.ok) {
     if (feet && mode === 'calib') {
       calibBuf.push({ hipY, shY, ankY, hipX, sw });
@@ -2230,9 +2337,7 @@ function readPose() {
   const jump = THREE.MathUtils.clamp((hipLift - .05) / .12, 0, 1);
   const up = Math.max(hands, jump), down = THREE.MathUtils.clamp((shDrop - .07) / .2, 0, 1);
   const tx = THREE.MathUtils.clamp((hipX - base.hipX) / (base.sw * 1.6), -1, 1), ty = up > down ? up : -down;
-  follow(tx, ty, d);
-  inp.jumping = inp.steer.y > .55; inp.ducking = inp.steer.y < -.55; inp.lane = Math.abs(inp.steer.x) > .45 ? Math.sign(inp.steer.x) : 0;
-  if (inp.jumping) inp.jumpT = t; if (inp.ducking) inp.duckT = t; if (inp.lane) inp.dodgeT = t;
+  poseT = { x: tx, y: ty, sil: res.sil, t };
   // punch: one arm swung out to the side, roughly at shoulder height (not up: that is "hands up")
   let out = 0;
   for (const [w, sh] of [[L.lWr, L.lSh], [L.rWr, L.rSh]]) { const W = lm[w], S = lm[sh]; if (W.visibility < .4) continue;
@@ -2331,7 +2436,7 @@ function setCamMode(m) {
   camMode = m; try { localStorage.setItem('aqua-mode', m); } catch (e) {}
   document.body.classList.toggle('touch', m === 'touch'); tch.id = null; tch.tx = tch.ty = 0; tch.holdT = -9;
   if (m !== 'touch' && !poseStarted) { $('status').textContent = 'Camera en bewegingsherkenning laden…'; initPose(); }
-  base.ok = false; calibBuf = []; hist = []; handHist = []; eK = 0; eW = 0; inp.energy = 0; inp.steer = null;
+  base.ok = false; calibBuf = []; hist = []; handHist = []; eK = 0; eW = 0; inp.energy = 0; inp.steer = null; poseT = null; feX.reset(); feY.reset();
 }
 function readKeys() {
   const camOn = landmarker && base.ok;
@@ -2600,7 +2705,7 @@ function update(dt, t) {
   // whoosh when the turtle swims to a new spot (up, down or sideways)
   const zone = (tx < -1.3 ? -1 : tx > 1.3 ? 1 : 0) + ',' + (ty > 2.6 ? 1 : ty < 1.05 ? -1 : 0);
   if (playing && zone !== pl.zone) { if (pl.zone !== undefined && t - (pl.wT || 0) > .3) { sWhoosh(ty >= pl.ty); pl.wT = t; } pl.zone = zone; pl.ty = ty; }
-  const fk = Math.min(1, dt * (steering ? 11 : 6)), ny = pl.y + (ty - pl.y) * fk, nx = pl.x + (tx - pl.x) * fk;
+  const fk = Math.min(1, dt * (steering ? (camMode === 'far' ? 15 : 11) : 6)), ny = pl.y + (ty - pl.y) * fk, nx = pl.x + (tx - pl.x) * fk;
   pl.vy = (ny - pl.y) / Math.max(dt, 1e-3); pl.vx = (nx - pl.x) / Math.max(dt, 1e-3); pl.y = ny; pl.x = nx;
   if (stumble > 0) stumble -= dt;
   player.position.set(pl.x + (stumble > 0 ? Math.sin(stumble * 40) * .15 : 0), pl.y + Math.sin(t * 2) * .06, 0);
@@ -2697,7 +2802,7 @@ setMute(muted);
 $('again').onclick = restart;
 
 $('status').textContent = camMode === 'touch' ? 'Klaar! Druk op Start.' : 'Camera en bewegingsherkenning laden…';
-window.duik = { kn: () => kn, spawn, inp, setCamMode, setHandLm: v => { handLm = v; }, setPoseLm: v => { landmarker = v; }, items: () => items.filter(i => i.on && !i.got).map(i => [i.kind, i.m.position.x, i.y, i.m.position.z]), attack: k => attack(k), bossHold: () => { bs_.next = 1e9; }, goLevel: n => { lvl = n; lvlT = 0; obs.forEach(o => o.g.visible = false); obs = []; showBanner(); }, pk: () => ({ state: pk.state, popped: pk.popped, act: pk.pool.filter(e => e.on && !e.hit).map(e => [e.kind, +e.m.position.x.toFixed(2), +e.m.position.y.toFixed(2), +e.m.position.z.toFixed(1)]) }), pkPop: n => { pk.popped = n; updateScore(); }, cur: () => cur.v, boss: () => ({ state: bs_.state, dodged: bs_.dodged, aims: bs_.volleys.filter(v => !v.done).flatMap(v => v.parts.map(p => [p.x, p.y])) }), state: () => ({ mode, lvl, coins, lvlCoins, lives, livesOn, items: items.filter(i => i.on).length, pl: [pl.x, pl.y] }), obsInfo: () => obs.map(o => [o.type, o.g.visible, o.g.position.toArray().map(v => +v.toFixed(1)), o.g.children.length]) };
+window.duik = { pose: () => ({ how: poseHow, sil: silLast, fps: detFps, poseT }), kn: () => kn, spawn, inp, setCamMode, setHandLm: v => { handLm = v; }, setPoseLm: v => { landmarker = v; }, items: () => items.filter(i => i.on && !i.got).map(i => [i.kind, i.m.position.x, i.y, i.m.position.z]), attack: k => attack(k), bossHold: () => { bs_.next = 1e9; }, goLevel: n => { lvl = n; lvlT = 0; obs.forEach(o => o.g.visible = false); obs = []; showBanner(); }, pk: () => ({ state: pk.state, popped: pk.popped, act: pk.pool.filter(e => e.on && !e.hit).map(e => [e.kind, +e.m.position.x.toFixed(2), +e.m.position.y.toFixed(2), +e.m.position.z.toFixed(1)]) }), pkPop: n => { pk.popped = n; updateScore(); }, cur: () => cur.v, boss: () => ({ state: bs_.state, dodged: bs_.dodged, aims: bs_.volleys.filter(v => !v.done).flatMap(v => v.parts.map(p => [p.x, p.y])) }), state: () => ({ mode, lvl, coins, lvlCoins, lives, livesOn, items: items.filter(i => i.on).length, pl: [pl.x, pl.y] }), obsInfo: () => obs.map(o => [o.type, o.g.visible, o.g.position.toArray().map(v => +v.toFixed(1)), o.g.children.length]) };
 document.body.classList.toggle('touch', camMode === 'touch');
 if (camMode !== 'touch') initPose();
 requestAnimationFrame(loop);
